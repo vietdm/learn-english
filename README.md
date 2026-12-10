@@ -11,6 +11,10 @@ Học 20 từ hoặc cụm từ mỗi ngày, tổng cộng 600 mục. Ngày 01�
 
 IPA dùng một cách đọc Anh–Mỹ cho nghĩa và ngữ cảnh của từng bài. Dấu `ˈ` chỉ trọng âm chính, dấu `ˌ` chỉ trọng âm phụ khi được ghi. Cách nhấn trong một cụm từ có thể thay đổi theo câu. Nguồn đối chiếu âm vị gồm [Flite với từ điển CMU](https://github.com/festvox/flite) và [Cambridge Dictionary](https://dictionary.cambridge.org/pronunciation/english/) cho một số mục cần phân biệt cách đọc.
 
+## Nghe và luyện IPA
+
+[Bảng IPA Anh–Mỹ có âm thanh](https://toneperfect.app/english/ipa-chart) có mẫu nghe cho nguyên âm, nguyên âm đôi và phụ âm. Bấm vào ký hiệu để nghe từ mẫu rồi đọc hướng dẫn đặt lưỡi và môi. Thử đối chiếu /i/ trong *sheep* với /ɪ/ trong *ship*.
+
 ## Ngày 01–20 · Đời sống
 
 | Ngày | Bài học |
