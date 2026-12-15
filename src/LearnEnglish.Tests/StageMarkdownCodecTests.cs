@@ -115,4 +115,28 @@ public class StageMarkdownCodecTests
         Assert.Equal("s32-run", doc.Words[0].Id);
         Assert.Equal("s32-run-2", doc.Words[1].Id);
     }
+
+    [Fact]
+    public void SerializeThenParse_PreservesLiteralBrAndLeadingAsterisksInExamples()
+    {
+        var stage = new StageDocument(
+            33,
+            "HTML & Markdown",
+            "Công nghệ",
+            [
+                new VocabEntry("", 1, "line break", "/laɪn bɹeɪk/", "ngắt dòng", "Use <br> for a line break.", "*Lưu ý*: dùng <br> để xuống dòng.")
+            ],
+            null,
+            null);
+
+        var md1 = StageMarkdownCodec.Serialize(stage);
+        var parsed1 = StageMarkdownCodec.Parse(33, md1);
+        Assert.Equal("Use <br> for a line break.", parsed1.Words[0].ExampleEn);
+        Assert.Equal("*Lưu ý*: dùng <br> để xuống dòng.", parsed1.Words[0].ExampleVi);
+
+        // Second round-trip must not accumulate extra asterisks
+        var md2 = StageMarkdownCodec.Serialize(parsed1);
+        var parsed2 = StageMarkdownCodec.Parse(33, md2);
+        Assert.Equal(parsed1.Words[0].ExampleVi, parsed2.Words[0].ExampleVi);
+    }
 }

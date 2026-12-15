@@ -196,6 +196,40 @@ public class AppControllerTests : IDisposable
         Assert.Equal(2, completed.RootElement.GetProperty("data").GetProperty("unlockedStageNumber").GetInt32());
     }
 
+    [Fact]
+    public async Task PreviewEnToVi_ReturnsFuzzyKeywordScore()
+    {
+        var ctrl = new AppController(new ProjectPathGuard(_tempRoot), new FakeTts(false));
+        using var res = await CallAsync(ctrl, "smartcard:previewEnToVi", new
+        {
+            stageNumber = 1,
+            wordId = "s01-alarm",
+            typedVietnamese = "báo thức"
+        });
+        Assert.True(res.RootElement.GetProperty("ok").GetBoolean());
+        Assert.True(res.RootElement.GetProperty("data").GetProperty("fuzzyScore").GetDouble() > 0.5);
+    }
+
+    [Fact]
+    public async Task CreateStage_AfterCompletingLastStage_AutomaticallyUnlocksNewStage()
+    {
+        var ctrl = new AppController(new ProjectPathGuard(_tempRoot), new FakeTts(false));
+        // Complete stage 1 and stage 2
+        await CallAsync(ctrl, "smartcard:start", new { stageNumber = 1, direction = "vi-to-en", shuffle = false });
+        await CallAsync(ctrl, "smartcard:submitViToEn", new { stageNumber = 1, wordId = "s01-wake-up", answer = "wake up" });
+        await CallAsync(ctrl, "smartcard:submitViToEn", new { stageNumber = 1, wordId = "s01-alarm", answer = "alarm" });
+        await CallAsync(ctrl, "smartcard:completeStage", new { stageNumber = 1 });
+
+        await CallAsync(ctrl, "smartcard:start", new { stageNumber = 2, direction = "vi-to-en", shuffle = false });
+        await CallAsync(ctrl, "smartcard:submitViToEn", new { stageNumber = 2, wordId = "s02-broom", answer = "broom" });
+        await CallAsync(ctrl, "smartcard:completeStage", new { stageNumber = 2 });
+
+        // Now create stage 3 -> must be unlocked immediately!
+        await CallAsync(ctrl, "manager:createStage", new { title = "Stage 3 New", category = "Tự thêm" });
+        using var boot = await CallAsync(ctrl, "app:bootstrap");
+        Assert.Equal(3, boot.RootElement.GetProperty("data").GetProperty("unlockedStageNumber").GetInt32());
+    }
+
     private sealed class FakeTts(bool failAlways) : IEdgeTtsSynthesizer
     {
         public Task<byte[]> SynthesizeMp3Async(string text, string voiceId, CancellationToken ct)

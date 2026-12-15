@@ -25,6 +25,7 @@ public sealed class ProgressStore
         var path = ProgressFilePath;
         ProgressState state;
 
+        var wasCorrupt = false;
         if (!File.Exists(path))
         {
             state = CreateDefault(existingStages);
@@ -42,6 +43,7 @@ public sealed class ProgressStore
             }
             catch
             {
+                wasCorrupt = true;
                 var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss");
                 var backupPath = _guard.ResolveInsideRoot("data", $"progress.corrupt.{stamp}.json");
                 try
@@ -57,6 +59,10 @@ public sealed class ProgressStore
         }
 
         ReconcileWithStages(state, existingStages);
+        if (wasCorrupt)
+        {
+            Save(state);
+        }
         return state;
     }
 
@@ -87,6 +93,14 @@ public sealed class ProgressStore
             state.UnlockedStageNumber = next > 0 ? next : orderedNumbers[^1];
         }
 
+        // Advance frontier across already-completed stages when a new stage is added after them
+        while (state.CompletedStages.ContainsKey(state.UnlockedStageNumber))
+        {
+            var nextStage = orderedNumbers.FirstOrDefault(n => n > state.UnlockedStageNumber);
+            if (nextStage <= 0) break;
+            state.UnlockedStageNumber = nextStage;
+        }
+
         var stageMap = existingStages.ToDictionary(s => s.StageNumber);
         foreach (var key in state.SmartcardSessions.Keys.ToList())
         {
@@ -105,14 +119,16 @@ public sealed class ProgressStore
     public static SmartcardSessionState ReconcileSession(SmartcardSessionState session, StageDocument stage)
     {
         var validIds = stage.Words.Select(w => w.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var prevQueue = session.QueueWordIds ?? [];
+        var prevFront = prevQueue.Count > 0 ? prevQueue[0] : null;
 
-        var clean = session.CleanMasteredWordIds
+        var clean = (session.CleanMasteredWordIds ?? [])
             .Where(validIds.Contains)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var cleanSet = clean.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var queue = session.QueueWordIds
+        var queue = prevQueue
             .Where(id => validIds.Contains(id) && !cleanSet.Contains(id))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -128,10 +144,13 @@ public sealed class ProgressStore
             }
         }
 
-        var dirty = session.DirtyWordIds
+        var dirty = (session.DirtyWordIds ?? [])
             .Where(validIds.Contains)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        var newFront = queue.Count > 0 ? queue[0] : null;
+        var frontUnchanged = prevFront is not null && string.Equals(prevFront, newFront, StringComparison.OrdinalIgnoreCase);
 
         return new SmartcardSessionState
         {
@@ -140,7 +159,7 @@ public sealed class ProgressStore
             QueueWordIds = queue,
             CleanMasteredWordIds = clean,
             DirtyWordIds = dirty,
-            CurrentTurnHintStep = queue.Count > 0 ? session.CurrentTurnHintStep : 0
+            CurrentTurnHintStep = frontUnchanged ? session.CurrentTurnHintStep : 0
         };
     }
 

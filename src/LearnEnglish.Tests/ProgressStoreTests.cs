@@ -52,6 +52,44 @@ public class ProgressStoreTests : IDisposable
         Assert.Equal(1, state.UnlockedStageNumber);
         var backups = Directory.GetFiles(guard.ResolveInsideRoot("data"), "progress.corrupt.*.json");
         Assert.Single(backups);
+
+        // Second read-only Load must NOT create another backup because progress.json was healed on disk
+        var second = store.Load(MakeStages(1, 2));
+        Assert.Equal(1, second.UnlockedStageNumber);
+        Assert.Single(Directory.GetFiles(guard.ResolveInsideRoot("data"), "progress.corrupt.*.json"));
+    }
+
+    [Fact]
+    public void ReconcileWithStages_NewStageAddedAfterCompletedFinalStage_UnlocksNewStage()
+    {
+        var stages = MakeStages(1, 2, 3);
+        var state = new ProgressState { UnlockedStageNumber = 2 };
+        state.CompletedStages[1] = new StageCompletion(DateTimeOffset.UtcNow, 1);
+        state.CompletedStages[2] = new StageCompletion(DateTimeOffset.UtcNow, 1);
+
+        ProgressStore.ReconcileWithStages(state, stages);
+        Assert.Equal(3, state.UnlockedStageNumber);
+    }
+
+    [Fact]
+    public void ReconcileSession_FrontWordDeleted_ResetsCurrentTurnHintStep()
+    {
+        var editedStage = new StageDocument(1, "Edited", "Đời sống",
+        [
+            new VocabEntry("s01-b", 1, "b", "/b/", "b", "B.", "B.")
+        ], null, null);
+
+        var session = new SmartcardSessionState
+        {
+            StageNumber = 1,
+            Direction = SmartcardEngine.ViToEn,
+            QueueWordIds = ["s01-deleted-front", "s01-b"],
+            CurrentTurnHintStep = 1
+        };
+
+        var reconciled = ProgressStore.ReconcileSession(session, editedStage);
+        Assert.Equal(0, reconciled.CurrentTurnHintStep);
+        Assert.Equal(["s01-b"], reconciled.QueueWordIds);
     }
 
     [Fact]

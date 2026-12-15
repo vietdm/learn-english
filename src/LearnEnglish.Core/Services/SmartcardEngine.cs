@@ -86,7 +86,8 @@ public static partial class SmartcardEngine
         string direction,
         bool shuffle,
         bool forceRestart = false,
-        Random? rng = null)
+        Random? rng = null,
+        bool resetTurnHint = true)
     {
         var dir = NormalizeDirection(direction);
         var key = SessionKey(stage.StageNumber, dir);
@@ -94,6 +95,10 @@ public static partial class SmartcardEngine
         if (!forceRestart && progress.SmartcardSessions.TryGetValue(key, out var existing))
         {
             var reconciled = ProgressStore.ReconcileSession(existing, stage);
+            if (resetTurnHint)
+            {
+                reconciled.CurrentTurnHintStep = 0;
+            }
             progress.SmartcardSessions[key] = reconciled;
             return reconciled;
         }
@@ -117,21 +122,48 @@ public static partial class SmartcardEngine
         return fresh;
     }
 
+    public static SmartcardSessionState ReorderRemainingQueue(
+        ProgressState progress,
+        StageDocument stage,
+        string direction,
+        bool shuffle,
+        Random? rng = null)
+    {
+        var session = StartOrResume(progress, stage, direction, shuffle: false, forceRestart: false, resetTurnHint: true);
+        if (shuffle)
+        {
+            ShuffleInPlace(session.QueueWordIds, rng ?? Random.Shared);
+        }
+        else
+        {
+            var orderMap = stage.Words.Select((w, idx) => (w.Id, idx))
+                .ToDictionary(x => x.Id, x => x.idx, StringComparer.OrdinalIgnoreCase);
+            session.QueueWordIds = session.QueueWordIds
+                .OrderBy(id => orderMap.TryGetValue(id, out var idx) ? idx : int.MaxValue)
+                .ToList();
+        }
+        session.CurrentTurnHintStep = 0;
+        return session;
+    }
+
     public static HintResult RequestHint(ProgressState progress, StageDocument stage, string direction, string wordId)
     {
         var dir = NormalizeDirection(direction);
-        var session = StartOrResume(progress, stage, dir, shuffle: false);
+        var session = StartOrResume(progress, stage, dir, shuffle: false, resetTurnHint: false);
         var word = stage.Words.FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase))
             ?? throw new KeyNotFoundException($"Word not found in stage {stage.StageNumber}: {wordId}");
 
+        EnsureWordInQueue(session, word.Id);
         return ApplyHint(progress, session, word, stage.StageNumber, dir);
     }
 
     public static SubmitAnswerResult SubmitViToEn(ProgressState progress, StageDocument stage, string wordId, string userInput)
     {
-        var session = StartOrResume(progress, stage, ViToEn, shuffle: false);
+        var session = StartOrResume(progress, stage, ViToEn, shuffle: false, resetTurnHint: false);
         var word = stage.Words.FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase))
             ?? throw new KeyNotFoundException($"Word not found in stage {stage.StageNumber}: {wordId}");
+
+        EnsureWordInQueue(session, word.Id);
 
         var isCorrect = NormalizeEnglishAnswer(userInput) == NormalizeEnglishAnswer(word.Term);
         var wasHinted = session.CurrentTurnHintStep > 0;
@@ -167,9 +199,11 @@ public static partial class SmartcardEngine
 
     public static SubmitAnswerResult ConfirmEnToVi(ProgressState progress, StageDocument stage, string wordId, bool remembered, string? typedVietnamese = null)
     {
-        var session = StartOrResume(progress, stage, EnToVi, shuffle: false);
+        var session = StartOrResume(progress, stage, EnToVi, shuffle: false, resetTurnHint: false);
         var word = stage.Words.FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase))
             ?? throw new KeyNotFoundException($"Word not found in stage {stage.StageNumber}: {wordId}");
+
+        EnsureWordInQueue(session, word.Id);
 
         var wasHinted = session.CurrentTurnHintStep > 0;
         var cleanPass = remembered && !wasHinted;
@@ -416,6 +450,14 @@ public static partial class SmartcardEngine
 
         session.CurrentTurnHintStep = 0;
         return new SubmitAnswerResult(isCorrect, wasHinted, cleanPass, false, graduated, fuzzyScore, expectedAnswer, session);
+    }
+
+    private static void EnsureWordInQueue(SmartcardSessionState session, string wordId)
+    {
+        if (!session.QueueWordIds.Contains(wordId, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Word '{wordId}' is not pending in the current Smartcard queue.");
+        }
     }
 
     private static void AdvanceQueue(SmartcardSessionState session, string wordId, bool cleanPass)

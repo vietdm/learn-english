@@ -139,4 +139,50 @@ public class SmartcardEngineTests
         Assert.True(retryWake.IsCorrect);
         Assert.True(progress.WeakWords.ContainsKey("s01-wake-up"));
     }
+
+    [Fact]
+    public void ReorderQueue_PreservesCleanMasteredAndDirtyProgress()
+    {
+        var stage = new StageDocument(1, "Three", "Đời sống",
+        [
+            new VocabEntry("s01-a", 1, "a", "/a/", "a", "A.", "A."),
+            new VocabEntry("s01-b", 2, "b", "/b/", "b", "B.", "B."),
+            new VocabEntry("s01-c", 3, "c", "/c/", "c", "C.", "C.")
+        ], null, null);
+        var progress = new ProgressState();
+        SmartcardEngine.StartOrResume(progress, stage, SmartcardEngine.ViToEn, shuffle: false);
+        SmartcardEngine.SubmitViToEn(progress, stage, "s01-a", "a");
+
+        var reordered = SmartcardEngine.ReorderRemainingQueue(progress, stage, SmartcardEngine.ViToEn, shuffle: true, new Random(42));
+        Assert.Equal(["s01-a"], reordered.CleanMasteredWordIds);
+        Assert.Equal(2, reordered.QueueWordIds.Count);
+        Assert.DoesNotContain("s01-a", reordered.QueueWordIds);
+    }
+
+    [Fact]
+    public void StartOrResume_ResumingAfterHint_ResetsCurrentTurnHintStep()
+    {
+        var stage = BuildStage(1);
+        var progress = new ProgressState();
+        SmartcardEngine.StartOrResume(progress, stage, SmartcardEngine.ViToEn, shuffle: false);
+        SmartcardEngine.RequestHint(progress, stage, SmartcardEngine.ViToEn, "s01-wake-up");
+
+        var resumed = SmartcardEngine.StartOrResume(progress, stage, SmartcardEngine.ViToEn, shuffle: false);
+        Assert.Equal(0, resumed.CurrentTurnHintStep);
+        Assert.Contains("s01-wake-up", resumed.DirtyWordIds);
+    }
+
+    [Fact]
+    public void SubmitViToEn_AlreadyMasteredWordNotInQueue_DoesNotDoubleMissOrMutate()
+    {
+        var stage = BuildStage(1);
+        var progress = new ProgressState();
+        SmartcardEngine.StartOrResume(progress, stage, SmartcardEngine.ViToEn, shuffle: false);
+        SmartcardEngine.SubmitViToEn(progress, stage, "s01-wake-up", "wake up");
+
+        // Duplicate/stale submit for s01-wake-up must throw InvalidOperationException
+        Assert.Throws<InvalidOperationException>(() =>
+            SmartcardEngine.SubmitViToEn(progress, stage, "s01-wake-up", "wrong"));
+        Assert.Empty(progress.WeakWords);
+    }
 }

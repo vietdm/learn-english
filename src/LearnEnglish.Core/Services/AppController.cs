@@ -12,6 +12,7 @@ public sealed class AppController : IDisposable
     private readonly AudioBatchGenerator _audioGenerator;
     private readonly Action<string, object>? _emitEvent;
     private readonly SemaphoreSlim _stateLock = new(1, 1);
+    private readonly SemaphoreSlim _audioJobLock = new(1, 1);
     private readonly CancellationTokenSource _lifetimeCts = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -36,6 +37,7 @@ public sealed class AppController : IDisposable
     {
         _lifetimeCts.Cancel();
         _lifetimeCts.Dispose();
+        _audioJobLock.Dispose();
         _stateLock.Dispose();
     }
 
@@ -67,6 +69,8 @@ public sealed class AppController : IDisposable
                     "app:bootstrap" => HandleBootstrap(),
                     "stage:get" => HandleStageGet(payload),
                     "smartcard:start" => HandleSmartcardStart(payload),
+                    "smartcard:reorder" => HandleSmartcardReorder(payload),
+                    "smartcard:previewEnToVi" => HandleSmartcardPreviewEnToVi(payload),
                     "smartcard:hint" => HandleSmartcardHint(payload),
                     "smartcard:submitViToEn" => HandleSmartcardSubmitViToEn(payload),
                     "smartcard:confirmEnToVi" => HandleSmartcardConfirmEnToVi(payload),
@@ -196,6 +200,51 @@ public sealed class AppController : IDisposable
             totalWords = stage.Words.Count,
             stage = BuildStageDetailDto(stage, progress)
         };
+    }
+
+    private object HandleSmartcardReorder(JsonElement payload)
+    {
+        var stageNumber = GetInt(payload, "stageNumber");
+        var direction = GetString(payload, "direction") ?? SmartcardEngine.ViToEn;
+        var shuffle = GetBool(payload, "shuffle", true);
+
+        var allStages = _stages.LoadAll();
+        var progress = _progressStore.Load(allStages);
+        var stage = allStages.FirstOrDefault(s => s.StageNumber == stageNumber)
+            ?? throw new KeyNotFoundException($"Không tìm thấy giai đoạn {stageNumber}.");
+
+        var session = SmartcardEngine.ReorderRemainingQueue(progress, stage, direction, shuffle);
+        _progressStore.Save(progress);
+        return new { session };
+    }
+
+    private object HandleSmartcardPreviewEnToVi(JsonElement payload)
+    {
+        var stageNumber = GetInt(payload, "stageNumber");
+        var wordId = GetRequiredString(payload, "wordId");
+        var typedVietnamese = GetString(payload, "typedVietnamese") ?? string.Empty;
+
+        var allStages = _stages.LoadAll();
+        VocabEntry? word;
+        if (stageNumber > 0)
+        {
+            var stage = allStages.FirstOrDefault(s => s.StageNumber == stageNumber)
+                ?? throw new KeyNotFoundException($"Không tìm thấy giai đoạn {stageNumber}.");
+            word = stage.Words.FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            word = allStages.SelectMany(s => s.Words)
+                .FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (word is null)
+        {
+            throw new KeyNotFoundException($"Không tìm thấy từ {wordId}.");
+        }
+
+        var score = SmartcardEngine.ComputeVietnameseKeywordScore(typedVietnamese, word.MeaningVi);
+        return new { fuzzyScore = score, referenceMeaning = word.MeaningVi };
     }
 
     private object HandleSmartcardHint(JsonElement payload)
@@ -492,7 +541,10 @@ public sealed class AppController : IDisposable
         var progress = _progressStore.Load(allStages);
         _progressStore.Save(progress);
 
-        var texts = new[] { term, exampleEn }.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        var savedWord = saved.Words.LastOrDefault(w => w.Term.Equals(term, StringComparison.OrdinalIgnoreCase));
+        var texts = savedWord is not null
+            ? new[] { savedWord.Term, savedWord.ExampleEn }.Where(t => !string.IsNullOrWhiteSpace(t)).ToList()
+            : new[] { term, exampleEn }.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
         int missing = StartBackgroundAudioJob(texts, progress.Settings.Voice, saved.StageNumber);
 
         return new { stage = BuildStageDetailDto(saved, progress), audioJobStarted = missing > 0, missingAudioCount = missing };
@@ -658,19 +710,41 @@ public sealed class AppController : IDisposable
             return 0;
         }
 
+        CancellationToken lifetimeToken;
+        try
+        {
+            lifetimeToken = _lifetimeCts.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return 0;
+        }
+
         _ = Task.Run(async () =>
         {
             try
             {
-                await _audioGenerator.GenerateMissingAsync(
-                    missingTexts,
-                    safeVoice,
-                    maxConcurrency: 4,
-                    onProgress: ev => _emitEvent?.Invoke("audio:progress", ev),
-                    ct: _lifetimeCts.Token,
-                    stageNumber: stageNumber).ConfigureAwait(false);
+                await _audioJobLock.WaitAsync(lifetimeToken).ConfigureAwait(false);
+                try
+                {
+                    await _audioGenerator.GenerateMissingAsync(
+                        missingTexts,
+                        safeVoice,
+                        maxConcurrency: 4,
+                        onProgress: ev => _emitEvent?.Invoke("audio:progress", ev),
+                        ct: lifetimeToken,
+                        stageNumber: stageNumber).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _audioJobLock.Release();
+                }
             }
             catch (OperationCanceledException)
+            {
+                // App shutting down
+            }
+            catch (ObjectDisposedException)
             {
                 // App shutting down
             }

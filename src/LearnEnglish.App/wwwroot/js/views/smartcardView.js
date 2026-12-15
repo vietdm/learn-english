@@ -16,6 +16,7 @@ export async function renderSmartcardView(container, stageNumber, settings, {
   isWeakMode = false,
   onStageCompleted,
   onWeakCountChanged,
+  onSettingsChanged,
   onShowToast,
   escapeHtml
 }) {
@@ -33,12 +34,17 @@ export async function renderSmartcardView(container, stageNumber, settings, {
   let phase = "prompt"; // "prompt" | "revealed" | "feedback"
   let hintData = null;
   let lastResult = null;
+  let answeredWord = null;
+  let revealFuzzyScore = null;
   let typedInput = "";
+  let isBusy = false;
 
   async function loadSession(forceRestart = false) {
     phase = "prompt";
     hintData = null;
     lastResult = null;
+    answeredWord = null;
+    revealFuzzyScore = null;
     typedInput = "";
 
     if (isWeakMode) {
@@ -66,64 +72,104 @@ export async function renderSmartcardView(container, stageNumber, settings, {
 
   async function handleHint() {
     const w = currentWord();
-    if (!w || phase === "feedback") return;
-    const action = isWeakMode ? "weakWords:hint" : "smartcard:hint";
-    const payload = isWeakMode
-      ? { direction, wordId: w.id }
-      : { stageNumber, direction, wordId: w.id };
+    if (!w || phase === "feedback" || isBusy) return;
+    isBusy = true;
+    try {
+      const action = isWeakMode ? "weakWords:hint" : "smartcard:hint";
+      const payload = isWeakMode
+        ? { direction, wordId: w.id }
+        : { stageNumber, direction, wordId: w.id };
 
-    hintData = await invoke(action, payload);
-    session = hintData.session;
-    onWeakCountChanged?.();
-    if (direction === "en-to-vi" || hintData.hintStep >= 2) {
-      playAudio({ url: w.termAudioUrl, text: w.term, rate: settings.playbackRate });
+      hintData = await invoke(action, payload);
+      session = hintData.session;
+      onWeakCountChanged?.();
+      if (direction === "en-to-vi" || hintData.hintStep >= 2) {
+        playAudio({ url: w.termAudioUrl, text: w.term, rate: settings.playbackRate });
+      }
+      draw();
+    } catch (err) {
+      onShowToast?.(err.message, "error");
+    } finally {
+      isBusy = false;
     }
-    draw();
   }
 
   async function handleViToEnSubmit() {
     const w = currentWord();
-    if (!w) return;
-    const inputEl = container.querySelector("#sc-input");
-    typedInput = inputEl ? inputEl.value : typedInput;
+    if (!w || isBusy) return;
+    isBusy = true;
+    try {
+      const inputEl = container.querySelector("#sc-input");
+      typedInput = inputEl ? inputEl.value : typedInput;
+      answeredWord = w;
 
-    const action = isWeakMode ? "weakWords:submitViToEn" : "smartcard:submitViToEn";
-    const payload = isWeakMode
-      ? { wordId: w.id, answer: typedInput }
-      : { stageNumber, wordId: w.id, answer: typedInput };
+      const action = isWeakMode ? "weakWords:submitViToEn" : "smartcard:submitViToEn";
+      const payload = isWeakMode
+        ? { wordId: w.id, answer: typedInput }
+        : { stageNumber, wordId: w.id, answer: typedInput };
 
-    lastResult = await invoke(action, payload);
-    session = lastResult.session;
-    canCompleteStage = lastResult.canCompleteStage;
-    phase = "feedback";
-    onWeakCountChanged?.();
+      lastResult = await invoke(action, payload);
+      session = lastResult.session;
+      canCompleteStage = lastResult.canCompleteStage;
+      phase = "feedback";
+      onWeakCountChanged?.();
 
-    if (settings.autoPlayOnAnswer !== false) {
-      playAudio({ url: w.termAudioUrl, text: w.term, rate: settings.playbackRate });
+      if (settings.autoPlayOnAnswer !== false) {
+        playAudio({ url: w.termAudioUrl, text: w.term, rate: settings.playbackRate });
+      }
+      draw();
+    } catch (err) {
+      onShowToast?.(err.message, "error");
+    } finally {
+      isBusy = false;
     }
-    draw();
   }
 
-  function handleEnToViReveal() {
-    const inputEl = container.querySelector("#sc-input");
-    typedInput = inputEl ? inputEl.value : "";
-    phase = "revealed";
-    draw();
+  async function handleEnToViReveal() {
+    const w = currentWord();
+    if (!w || isBusy) return;
+    isBusy = true;
+    try {
+      const inputEl = container.querySelector("#sc-input");
+      typedInput = inputEl ? inputEl.value.trim() : "";
+      revealFuzzyScore = null;
+      if (typedInput) {
+        const preview = await invoke("smartcard:previewEnToVi", {
+          stageNumber: isWeakMode ? 0 : stageNumber,
+          wordId: w.id,
+          typedVietnamese: typedInput
+        });
+        revealFuzzyScore = preview.fuzzyScore;
+      }
+      phase = "revealed";
+      draw();
+    } catch (err) {
+      onShowToast?.(err.message, "error");
+    } finally {
+      isBusy = false;
+    }
   }
 
   async function handleEnToViConfirm(remembered) {
     const w = currentWord();
-    if (!w) return;
-    const action = isWeakMode ? "weakWords:confirmEnToVi" : "smartcard:confirmEnToVi";
-    const payload = isWeakMode
-      ? { wordId: w.id, remembered, typedVietnamese: typedInput }
-      : { stageNumber, wordId: w.id, remembered, typedVietnamese: typedInput };
+    if (!w || isBusy) return;
+    isBusy = true;
+    try {
+      const action = isWeakMode ? "weakWords:confirmEnToVi" : "smartcard:confirmEnToVi";
+      const payload = isWeakMode
+        ? { wordId: w.id, remembered, typedVietnamese: typedInput }
+        : { stageNumber, wordId: w.id, remembered, typedVietnamese: typedInput };
 
-    lastResult = await invoke(action, payload);
-    session = lastResult.session;
-    canCompleteStage = lastResult.canCompleteStage;
-    onWeakCountChanged?.();
-    goNextCard();
+      lastResult = await invoke(action, payload);
+      session = lastResult.session;
+      canCompleteStage = lastResult.canCompleteStage;
+      onWeakCountChanged?.();
+      goNextCard();
+    } catch (err) {
+      onShowToast?.(err.message, "error");
+    } finally {
+      isBusy = false;
+    }
   }
 
   function goNextCard() {
@@ -131,6 +177,8 @@ export async function renderSmartcardView(container, stageNumber, settings, {
     phase = "prompt";
     hintData = null;
     lastResult = null;
+    answeredWord = null;
+    revealFuzzyScore = null;
     typedInput = "";
     draw();
   }
@@ -157,10 +205,8 @@ export async function renderSmartcardView(container, stageNumber, settings, {
     const pct = totalWords > 0 ? Math.min(100, Math.round((cleanCount / totalWords) * 100)) : 0;
     const w = currentWord();
 
-    // Feedback card displays the word that was just answered (may have moved to mastered or back of queue)
-    const feedbackWord = phase === "feedback" && lastResult
-      ? (Array.from(wordsById.values()).find((x) => x.term === lastResult.expectedAnswer) || w)
-      : w;
+    // Feedback card displays the exact captured word that was just answered
+    const feedbackWord = phase === "feedback" ? (answeredWord || w) : w;
 
     let cardHtml = "";
     if (totalWords === 0) {
@@ -265,9 +311,16 @@ export async function renderSmartcardView(container, stageNumber, settings, {
         `;
       } else {
         // EN -> VI direction
+        const fuzzyPct = revealFuzzyScore !== null ? Math.round(revealFuzzyScore * 100) : null;
+        const fuzzyBadge = fuzzyPct !== null
+          ? `<span class="badge ${fuzzyPct >= 50 ? "badge-green" : "badge-orange"}">Khớp từ khóa: ${fuzzyPct}%</span>`
+          : "";
         const revealedHtml = phase === "revealed" ? `
           <div class="feedback-box neutral">
-            <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:var(--text-subtle);">Nghĩa gốc đối chiếu</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:800;text-transform:uppercase;color:var(--text-subtle);">Nghĩa gốc đối chiếu</span>
+              ${fuzzyBadge}
+            </div>
             <div style="font-size:19px;font-weight:800;color:var(--text-primary);">${escapeHtml(w.meaningVi)}</div>
             ${typedInput ? `<div style="font-size:13.5px;color:var(--text-muted);">Bạn đã gõ: <strong>${escapeHtml(typedInput)}</strong></div>` : ""}
             ${w.exampleEn ? `
@@ -381,16 +434,30 @@ export async function renderSmartcardView(container, stageNumber, settings, {
     // Wire events
     container.querySelectorAll("[data-dir]").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        if (isBusy) return;
         direction = btn.dataset.dir;
-        await invoke("settings:update", { smartcardDirection: direction }).catch(() => {});
+        const updated = await invoke("settings:update", { smartcardDirection: direction }).catch(() => null);
+        if (updated?.settings) onSettingsChanged?.(updated.settings);
         await loadSession(false);
       });
     });
 
     container.querySelector("#btn-toggle-shuffle")?.addEventListener("click", async () => {
+      if (isBusy) return;
       shuffle = !shuffle;
-      await invoke("settings:update", { shuffleSmartcard: shuffle }).catch(() => {});
-      await loadSession(true);
+      const updated = await invoke("settings:update", { shuffleSmartcard: shuffle }).catch(() => null);
+      if (updated?.settings) onSettingsChanged?.(updated.settings);
+      if (isWeakMode) {
+        await loadSession(true);
+      } else {
+        const res = await invoke("smartcard:reorder", { stageNumber, direction, shuffle });
+        session = res.session;
+        phase = "prompt";
+        hintData = null;
+        lastResult = null;
+        typedInput = "";
+        draw();
+      }
     });
 
     container.querySelector("#btn-reset-run")?.addEventListener("click", () => loadSession(true));
@@ -433,12 +500,9 @@ export async function renderSmartcardView(container, stageNumber, settings, {
 
     if (e.ctrlKey && e.code === "Space") {
       e.preventDefault();
-      const w = currentWord();
+      const target = phase === "feedback" ? (answeredWord || currentWord()) : currentWord();
       const canPlay = direction === "en-to-vi" || phase === "feedback" || (hintData && hintData.hintStep >= 2);
-      if (canPlay && w) {
-        const target = phase === "feedback" && lastResult
-          ? (Array.from(wordsById.values()).find((x) => x.term === lastResult.expectedAnswer) || w)
-          : w;
+      if (canPlay && target) {
         playAudio({ url: target.termAudioUrl, text: target.term, rate: settings.playbackRate });
       }
       return;

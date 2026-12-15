@@ -341,7 +341,8 @@ public static partial class StageMarkdownCodec
     private static string EscapeCell(string value)
     {
         var single = CollapseSingleLine(value);
-        return single.Replace(@"\", @"\\").Replace("|", @"\|");
+        single = single.Replace(@"\", @"\\").Replace("|", @"\|");
+        return BrSplitRegex.Replace(single, m => m.Value.Replace("<", "&#60;").Replace(">", "&#62;"));
     }
 
     private static string UnescapeCell(string value)
@@ -373,7 +374,7 @@ public static partial class StageMarkdownCodec
             }
         }
         if (escaped) sb.Append('\\');
-        return sb.ToString().Trim();
+        return sb.ToString().Replace("&#60;", "<").Replace("&#62;", ">").Trim();
     }
 
     private static string StripBold(string s)
@@ -389,7 +390,7 @@ public static partial class StageMarkdownCodec
     private static string StripItalic(string s)
     {
         s = s.Trim();
-        if (s.Length >= 2 && s.StartsWith('*') && s.EndsWith('*') && !s.StartsWith("**", StringComparison.Ordinal))
+        if (s.Length >= 2 && s.StartsWith('*') && s.EndsWith('*'))
         {
             return s[1..^1].Trim();
         }

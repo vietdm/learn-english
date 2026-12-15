@@ -16,7 +16,7 @@ const state = {
   activeStageNumber: 1,
   stageMode: "study", // "study" | "smartcard"
   managerStageNumber: null,
-  audioJobToastId: null
+  renderSeq: 0
 };
 
 function escapeHtml(str) {
@@ -156,6 +156,7 @@ function renderSidebar() {
 }
 
 async function renderWorkspace() {
+  const seq = ++state.renderSeq;
   stopStudyAudio();
   unmountSmartcard();
   stopAudio();
@@ -206,32 +207,56 @@ async function renderWorkspace() {
 
   const bodyEl = document.getElementById("workspace-body");
 
-  if (state.activeView === "stages" && activeStageMeta) {
-    if (state.stageMode === "study") {
-      const stageDetail = await invoke("stage:get", { stageNumber: state.activeStageNumber, forManagement: false });
-      renderStudyView(bodyEl, stageDetail, b.settings, {
-        onRateChange: async (rate) => {
-          const res = await invoke("settings:update", { playbackRate: rate });
-          state.bootstrap.settings = res.settings;
-          renderWorkspace();
-        },
-        onGoSmartcard: () => {
-          state.stageMode = "smartcard";
-          renderWorkspace();
-        },
-        escapeHtml
-      });
-    } else {
-      await renderSmartcardView(bodyEl, state.activeStageNumber, b.settings, {
-        isWeakMode: false,
-        onStageCompleted: async (res) => {
-          await refreshBootstrap(true);
-          if (res.nextStageNumber) {
-            state.activeStageNumber = res.nextStageNumber;
-            state.stageMode = "study";
-          }
-          renderWorkspace();
-        },
+  try {
+    if (state.activeView === "stages" && activeStageMeta) {
+      if (state.stageMode === "study") {
+        const stageDetail = await invoke("stage:get", { stageNumber: state.activeStageNumber, forManagement: false });
+        if (seq !== state.renderSeq) return;
+        renderStudyView(bodyEl, stageDetail, b.settings, {
+          onRateChange: async (rate) => {
+            try {
+              const res = await invoke("settings:update", { playbackRate: rate });
+              state.bootstrap.settings = res.settings;
+              renderWorkspace();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          },
+          onGoSmartcard: () => {
+            state.stageMode = "smartcard";
+            renderWorkspace();
+          },
+          escapeHtml
+        });
+      } else {
+        await renderSmartcardView(bodyEl, state.activeStageNumber, b.settings, {
+          isWeakMode: false,
+          onStageCompleted: async (res) => {
+            await refreshBootstrap(true);
+            if (res.nextStageNumber) {
+              state.activeStageNumber = res.nextStageNumber;
+              state.stageMode = "study";
+            }
+            renderWorkspace();
+          },
+          onWeakCountChanged: async () => {
+            const latest = await invoke("app:bootstrap");
+            state.bootstrap.weakWordCount = latest.weakWordCount;
+            const badge = document.getElementById("sidebar-weak-badge");
+            if (badge) {
+              badge.textContent = String(latest.weakWordCount);
+              badge.className = `badge ${latest.weakWordCount > 0 ? "badge-orange" : "badge-muted"}`;
+            }
+          },
+          onSettingsChanged: (newSettings) => {
+            state.bootstrap.settings = newSettings;
+          },
+          onShowToast: showToast,
+          escapeHtml
+        });
+      }
+    } else if (state.activeView === "weakWords") {
+      await renderWeakWordsView(bodyEl, b.settings, {
         onWeakCountChanged: async () => {
           const latest = await invoke("app:bootstrap");
           state.bootstrap.weakWordCount = latest.weakWordCount;
@@ -244,38 +269,28 @@ async function renderWorkspace() {
         onShowToast: showToast,
         escapeHtml
       });
+    } else if (state.activeView === "manager") {
+      await renderStageManagerView(bodyEl, b, {
+        selectedStageNumber: state.managerStageNumber,
+        onSelectStage: (num) => {
+          state.managerStageNumber = num;
+          renderWorkspace();
+        },
+        onDataMutated: async (focusStageNum) => {
+          await refreshBootstrap(true);
+          state.managerStageNumber = focusStageNum;
+          renderWorkspace();
+        },
+        onShowToast: showToast,
+        openModal,
+        closeModal,
+        escapeHtml
+      });
     }
-  } else if (state.activeView === "weakWords") {
-    await renderWeakWordsView(bodyEl, b.settings, {
-      onWeakCountChanged: async () => {
-        const latest = await invoke("app:bootstrap");
-        state.bootstrap.weakWordCount = latest.weakWordCount;
-        const badge = document.getElementById("sidebar-weak-badge");
-        if (badge) {
-          badge.textContent = String(latest.weakWordCount);
-          badge.className = `badge ${latest.weakWordCount > 0 ? "badge-orange" : "badge-muted"}`;
-        }
-      },
-      onShowToast: showToast,
-      escapeHtml
-    });
-  } else if (state.activeView === "manager") {
-    await renderStageManagerView(bodyEl, b, {
-      selectedStageNumber: state.managerStageNumber,
-      onSelectStage: (num) => {
-        state.managerStageNumber = num;
-        renderWorkspace();
-      },
-      onDataMutated: async (focusStageNum) => {
-        await refreshBootstrap(true);
-        state.managerStageNumber = focusStageNum;
-        renderWorkspace();
-      },
-      onShowToast: showToast,
-      openModal,
-      closeModal,
-      escapeHtml
-    });
+  } catch (err) {
+    if (seq === state.renderSeq) {
+      showToast(err.message || "Không thể tải dữ liệu hiển thị.", "error");
+    }
   }
 }
 
@@ -420,7 +435,8 @@ onEvent("audio:progress", async (ev) => {
     setTimeout(() => ref.remove(), 4500);
 
     await refreshBootstrap(true);
-    if (state.activeView === "manager") {
+    if (!document.querySelector(".modal-backdrop") &&
+        (state.activeView === "manager" || (state.activeView === "stages" && state.stageMode === "study"))) {
       renderWorkspace();
     }
   }
