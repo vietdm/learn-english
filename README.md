@@ -1,4 +1,57 @@
-# Lộ trình từ vựng tiếng Anh trong 60 ngày
+# LearnEnglish — Ứng dụng Windows & Lộ trình học từ vựng tiếng Anh IPA (60 Giai đoạn · 1.200 từ)
+
+Ứng dụng Windows dạng portable (**không cần cài đặt, giải nén là chạy ngay**) kết hợp lộ trình 60 giai đoạn (1.200 từ và cụm từ Anh–Mỹ) từ tiếng Anh đời sống đến tiếng Anh kỹ thuật dành cho lập trình viên fullstack. Toàn bộ dữ liệu, tiến độ học và kho 2.460 file âm thanh MP3 đều được lưu trữ hoàn toàn **offline** ngay trong thư mục dự án.
+
+> **Tải bản chạy ngay (Windows x64 Portable):** [Releases — LearnEnglish v1.0.1](https://github.com/vietdm/learn-english/releases/latest) *(đã đóng gói sẵn `LearnEnglish.exe`, 60 giai đoạn và 2.460 file MP3 offline).*
+
+## Tính năng chính của ứng dụng Windows
+
+- **Lộ trình 60 Giai đoạn (1.200 từ vựng):** Hoàn thành giai đoạn hiện tại để mở khóa giai đoạn tiếp theo, đồng thời có thể xem và ôn lại bất kỳ giai đoạn nào đã mở.
+- **2 chế độ học linh hoạt:**
+  - **Chế độ Đầy đủ:** Hiển thị từ vựng, phiên âm IPA Anh–Mỹ, nghĩa tiếng Việt, câu ví dụ kèm bản dịch, hỗ trợ **3 tốc độ nghe (`1.0x`, `0.75x`, `0.5x`)** và chế độ **Nghe liên tiếp (Shadowing)**.
+  - **Chế độ Smartcard:** Tự động xáo trộn thứ tự từ và trộn xen kẽ 2 chiều **Anh → Việt** / **Việt → Anh**, gợi ý 2 bước, theo dõi danh sách **Từ hay quên** và chỉ mở nút **Hoàn thành Giai đoạn** khi nhớ sạch 100% từ trong giai đoạn.
+- **Phát âm offline chuẩn Anh–Mỹ:** Tích hợp sẵn giọng Neural `en-US-AndrewNeural` (MP3 offline cho từng từ, câu ví dụ và câu mẫu) cùng công cụ tự tạo MP3 khi thêm từ mới.
+- **Quản lý Giai đoạn trực tiếp:** Thêm/sửa/xóa giai đoạn & từ vựng, dán bảng Markdown hàng loạt, tự lưu ra `data/stages/*.md` và tự sinh MP3 offline ngay khi lưu.
+- **Trải nghiệm Windows tự nhiên:** Giao diện **Light / Dark mode** đồng bộ thanh tiêu đề Windows, chạy nền thu nhỏ xuống khay hệ thống (nhấn đúp để mở, chuột phải để Thoát), khởi động cùng Windows và **popup thông báo nhắc nhở học bài custom**.
+
+## Hình ảnh giao diện
+
+| Chế độ Học đầy đủ (Light Mode) | Luyện Smartcard (Dark Mode) |
+| :---: | :---: |
+| ![Chế độ Học đầy đủ](docs/screenshots/01-study-light.png) | ![Chế độ Smartcard](docs/screenshots/02-smartcard-dark.png) |
+
+| Quản lý 60 Giai đoạn & MP3 offline | Cài đặt giọng đọc, chạy nền & nhắc học |
+| :---: | :---: |
+| ![Quản lý Giai đoạn](docs/screenshots/03-manager-dark.png) | ![Cài đặt ứng dụng](docs/screenshots/04-settings-dark.png) |
+
+## Tự build & chạy từ mã nguồn
+
+Yêu cầu: Windows 10/11, [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) và Microsoft Edge WebView2 (có sẵn trên Windows).
+
+```powershell
+# Đóng gói bản portable vào thư mục app/ và tạo shortcut LearnEnglish.lnk
+powershell -ExecutionPolicy Bypass -File scripts/publish.ps1
+
+# (Tùy chọn) Tạo toàn bộ 2.460 file MP3 offline cho 60 giai đoạn vào data/audio/
+dotnet .\app\LearnEnglish.dll --generate-audio
+
+# Chạy kiểm thử đơn vị (56 tests)
+dotnet build src/LearnEnglish.Tests/LearnEnglish.Tests.csproj
+.\src\LearnEnglish.Tests\bin\Debug\net10.0\LearnEnglish.Tests.exe
+```
+
+## Cấu trúc dự án
+
+- `src/LearnEnglish.Core/` — Thư viện lõi: parser/codec Markdown, lưu tiến độ nguyên tử, thuật toán Smartcard, tạo MP3 Edge Neural TTS và kiểm soát phạm vi thư mục dự án.
+- `src/LearnEnglish.App/` — Ứng dụng WinForms + WebView2 (giao diện HTML/CSS/JS offline kèm font Nunito, khay hệ thống và thông báo custom).
+- `src/LearnEnglish.Tests/` — Bộ kiểm thử tự động (xUnit v3).
+- `data/stages/` — Dữ liệu 60 giai đoạn (`stage-01.md`..`stage-60.md`) dùng trực tiếp cho ứng dụng.
+- `vocabulary/` — Bộ tài liệu gốc 60 ngày học (`day-01.md`..`day-60.md`).
+- `scripts/publish.ps1` — Script đóng gói bản portable vào `app/`.
+
+---
+
+## Lộ trình từ vựng tiếng Anh trong 60 ngày
 
 Học 20 từ hoặc cụm từ mỗi ngày, tổng cộng 1.200 mục. Ngày 01–30 đi từ tiếng Anh đời sống đến tiếng Anh công nghệ dành cho lập trình viên fullstack. Ngày 31–60 mở rộng thêm các tình huống đời sống và đi sâu vào tiếng Anh kỹ thuật.
 
