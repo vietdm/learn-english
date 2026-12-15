@@ -112,7 +112,7 @@ function renderSidebar() {
       <div class="sidebar-header">
         <div class="brand-row">
           <div class="brand-title">
-            <span class="brand-mark">${icon("book", "icon-sm")}</span>
+            <img src="assets/app-icon.png" alt="LearnEnglish" class="brand-icon-img" />
             <span>LearnEnglish</span>
           </div>
           <div style="display:flex;gap:4px;">

@@ -28,6 +28,7 @@ public sealed class MainForm : Form
         Height = 820;
         MinimumSize = new Size(960, 640);
         StartPosition = FormStartPosition.CenterScreen;
+        TryApplyAppIcon();
 
         _webView = new WebView2
         {
@@ -209,6 +210,28 @@ public sealed class MainForm : Form
         catch
         {
             // Ignore messages during shutdown
+        }
+    }
+
+    private void TryApplyAppIcon()
+    {
+        try
+        {
+            var icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
+            if (File.Exists(icoPath))
+            {
+                Icon = new Icon(icoPath);
+                return;
+            }
+            var exePath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+            {
+                Icon = Icon.ExtractAssociatedIcon(exePath);
+            }
+        }
+        catch
+        {
+            // Keep default icon if unavailable
         }
     }
 

@@ -99,6 +99,15 @@ button:disabled {
   justify-content: center;
 }
 
+.brand-icon-img {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;
