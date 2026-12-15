@@ -15,6 +15,7 @@
 }
 
 :root {
+  color-scheme: light;
   --font-sans: "Nunito", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-ipa: "Segoe UI", "Lucida Sans Unicode", "Nunito", sans-serif;
 
@@ -76,6 +77,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-app: #0F172A;
   --bg-sidebar: #0B1324;
   --bg-card: #1E293B;
