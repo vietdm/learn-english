@@ -31,7 +31,6 @@ public sealed class MainForm : Form
     private UserSettings _currentSettings = new();
     private NotificationToastForm? _activeToast;
     private bool _forceExit;
-    private bool _hasShownMinimizeTip;
     private bool _allowInitialVisible = true;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -290,25 +289,11 @@ public sealed class MainForm : Form
         toast.Show();
     }
 
-    private void HideToTray(bool showTip)
+    private void HideToTray()
     {
         _trayIcon.Visible = true;
         Hide();
         ShowInTaskbar = false;
-        if (showTip)
-        {
-            _hasShownMinimizeTip = true;
-            ShowCustomToast(new ToastNotificationPayload(
-                HeaderMeta: "LearnEnglish · Đang chạy nền",
-                Headline: "Đã thu nhỏ xuống khay hệ thống",
-                Ipa: null,
-                BodyText: "Nhấn đúp vào icon LearnEnglish ở khay công cụ để mở lại ứng dụng, hoặc click chuột phải để chọn Thoát.",
-                ExampleText: null,
-                FooterNote: null,
-                PrimaryButtonText: "Mở lại ngay",
-                IsDark: IsDarkTheme(_currentSettings.Theme),
-                IsVocabSpotlight: false));
-        }
     }
 
     private void RestoreFromTray()
@@ -564,7 +549,7 @@ public sealed class MainForm : Form
         if (!_forceExit && e.CloseReason == CloseReason.UserClosing && _currentSettings.RunInBackground)
         {
             e.Cancel = true;
-            HideToTray(showTip: !_hasShownMinimizeTip);
+            HideToTray();
             return;
         }
 
