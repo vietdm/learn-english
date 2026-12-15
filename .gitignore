@@ -13,3 +13,4 @@ data/audio/
 
 # Superpowers execution scratch
 .superpowers/
+.nuget/
