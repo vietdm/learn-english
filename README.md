@@ -1,6 +1,6 @@
-# Lộ trình từ vựng tiếng Anh trong 30 ngày
+# Lộ trình từ vựng tiếng Anh trong 60 ngày
 
-Học 20 từ hoặc cụm từ mỗi ngày, tổng cộng 600 mục. Ngày 01–20 tập trung vào tiếng Anh đời sống và công việc hằng ngày. Ngày 21–30 chuyển sang tiếng Anh công nghệ dành cho lập trình viên fullstack.
+Học 20 từ hoặc cụm từ mỗi ngày, tổng cộng 1.200 mục. Ngày 01–30 đi từ tiếng Anh đời sống đến tiếng Anh công nghệ dành cho lập trình viên fullstack. Ngày 31–60 mở rộng thêm các tình huống đời sống và đi sâu vào tiếng Anh kỹ thuật.
 
 ## Cách học mỗi ngày
 
@@ -54,3 +54,43 @@ IPA dùng một cách đọc Anh–Mỹ cho nghĩa và ngữ cảnh của từng
 | 28 | [Kiểm thử và gỡ lỗi](vocabulary/day-28.md) |
 | 29 | [Triển khai và vận hành](vocabulary/day-29.md) |
 | 30 | [Giao tiếp trong dự án phần mềm](vocabulary/day-30.md) |
+
+## Ngày 31–45 · Đời sống mở rộng
+
+| Ngày | Bài học |
+| ---: | --- |
+| 31 | [Thuê nhà và chuyển nhà](vocabulary/day-31.md) |
+| 32 | [Sửa chữa và dụng cụ](vocabulary/day-32.md) |
+| 33 | [Đồ uống và quán cà phê](vocabulary/day-33.md) |
+| 34 | [Diện mạo và chăm sóc cá nhân](vocabulary/day-34.md) |
+| 35 | [Sửa xe và lái xe](vocabulary/day-35.md) |
+| 36 | [Ngân hàng và quản lý chi tiêu](vocabulary/day-36.md) |
+| 37 | [Mua hàng và bảo hành](vocabulary/day-37.md) |
+| 38 | [Chuyến bay và sân bay](vocabulary/day-38.md) |
+| 39 | [Nuôi thú cưng](vocabulary/day-39.md) |
+| 40 | [Học tập và kỹ năng](vocabulary/day-40.md) |
+| 41 | [Giao tiếp và giải quyết bất đồng](vocabulary/day-41.md) |
+| 42 | [Lời mời và sự kiện](vocabulary/day-42.md) |
+| 43 | [Thể thao và luyện tập](vocabulary/day-43.md) |
+| 44 | [Môi trường và phân loại rác](vocabulary/day-44.md) |
+| 45 | [Email và phỏng vấn xin việc](vocabulary/day-45.md) |
+
+## Ngày 46–60 · Công nghệ chuyên sâu
+
+| Ngày | Bài học |
+| ---: | --- |
+| 46 | [Dòng lệnh Linux](vocabulary/day-46.md) |
+| 47 | [Mạng và kết nối web](vocabulary/day-47.md) |
+| 48 | [Java và hệ sinh thái JVM](vocabulary/day-48.md) |
+| 49 | [JavaScript và TypeScript](vocabulary/day-49.md) |
+| 50 | [Trình duyệt, sự kiện và thao tác DOM](vocabulary/day-50.md) |
+| 51 | [Thiết kế API và xử lý lỗi](vocabulary/day-51.md) |
+| 52 | [SQL và hiệu năng truy vấn](vocabulary/day-52.md) |
+| 53 | [Dữ liệu, bộ nhớ đệm và hàng đợi](vocabulary/day-53.md) |
+| 54 | [Git nâng cao và phát hành mã](vocabulary/day-54.md) |
+| 55 | [Kiểm thử và chất lượng phần mềm](vocabulary/day-55.md) |
+| 56 | [Container và hạ tầng đám mây](vocabulary/day-56.md) |
+| 57 | [Quan sát hệ thống và xử lý sự cố](vocabulary/day-57.md) |
+| 58 | [Quyền truy cập và bảo vệ dữ liệu](vocabulary/day-58.md) |
+| 59 | [Thiết kế hệ thống và độ tin cậy](vocabulary/day-59.md) |
+| 60 | [Trao đổi kỹ thuật và lập kế hoạch sản phẩm](vocabulary/day-60.md) |

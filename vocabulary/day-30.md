@@ -1,6 +1,6 @@
 # Ngày 30 — Giao tiếp trong dự án phần mềm
 
-[← Ngày 29](day-29.md)
+[← Ngày 29](day-29.md) · [Ngày 31 →](day-31.md)
 
 | # | Từ hoặc cụm từ | IPA (Anh–Mỹ) | Nghĩa tiếng Việt | Ví dụ tiếng Anh và bản dịch |
 | ---: | --- | --- | --- | --- |
