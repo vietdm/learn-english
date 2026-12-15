@@ -49,19 +49,20 @@ public class StageRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void RealProjectStages_Contains30StagesAnd600ValidWords()
+    public void RealProjectStages_Contains60StagesAnd1200ValidWords()
     {
         var projectRoot = ProjectPathGuard.DiscoverProjectRoot(AppContext.BaseDirectory);
         var repo = new StageRepository(new ProjectPathGuard(projectRoot));
         var stages = repo.LoadAll();
 
-        Assert.True(stages.Count >= 30, $"Expected at least 30 stages, found {stages.Count}");
-        var first30 = stages.Where(s => s.StageNumber is >= 1 and <= 30).ToList();
-        Assert.Equal(30, first30.Count);
-        Assert.Equal(600, first30.Sum(s => s.Words.Count));
-        Assert.All(first30, s =>
+        Assert.True(stages.Count >= 60, $"Expected at least 60 stages, found {stages.Count}");
+        var first60 = stages.Where(s => s.StageNumber is >= 1 and <= 60).ToList();
+        Assert.Equal(60, first60.Count);
+        Assert.Equal(1200, first60.Sum(s => s.Words.Count));
+        Assert.All(first60, s =>
         {
             Assert.False(string.IsNullOrWhiteSpace(s.Title));
+            Assert.False(string.IsNullOrWhiteSpace(s.Category));
             Assert.Equal(20, s.Words.Count);
             Assert.NotNull(s.Sample);
             Assert.NotNull(s.Practice);
