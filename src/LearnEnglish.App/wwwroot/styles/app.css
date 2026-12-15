@@ -358,6 +358,22 @@ button:disabled {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-6);
+  scroll-behavior: smooth;
+}
+
+.view-enter {
+  animation: viewEnter 230ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .workspace-inner {
@@ -657,6 +673,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  animation: viewEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .smartcard-prompt-label {
@@ -888,6 +905,12 @@ kbd {
   justify-content: center;
   padding: 20px;
   z-index: 100;
+  animation: backdropFadeIn 180ms ease-out both;
+}
+
+.modal-backdrop.closing {
+  animation: backdropFadeOut 150ms ease-in both;
+  pointer-events: none;
 }
 
 .modal-card {
@@ -903,6 +926,43 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  animation: modalPopIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.modal-backdrop.closing .modal-card {
+  animation: modalPopOut 150ms ease-in both;
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalPopOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
 }
 
 .modal-header {
@@ -938,6 +998,18 @@ kbd {
   box-shadow: var(--shadow-md);
   font-size: 13.5px;
   font-weight: 600;
+  animation: toastSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateX(0);
+  }
 }
 
 .toast.error { border-left-color: var(--error); }

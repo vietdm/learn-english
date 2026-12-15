@@ -130,7 +130,7 @@ export async function renderStageManagerView(container, bootstrap, {
   }
 
   container.innerHTML = `
-    <div class="workspace-inner" style="max-width:1200px;">
+    <div class="workspace-inner view-enter" style="max-width:1200px;">
       <div class="manager-grid">
         <div class="panel-card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -139,7 +139,7 @@ export async function renderStageManagerView(container, bootstrap, {
           </div>
           <div class="manager-stage-list">${stageRowsHtml}</div>
         </div>
-        <div>${detailHtml}</div>
+        <div id="manager-detail-pane" class="view-enter">${detailHtml}</div>
       </div>
     </div>
   `;

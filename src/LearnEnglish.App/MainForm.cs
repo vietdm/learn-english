@@ -77,11 +77,6 @@ public sealed class MainForm : Form
                 audioFolder,
                 CoreWebView2HostResourceAccessKind.Allow);
 
-            // Also intercept https://app.local/audio/* -> local file inside <ProjectRoot>/data/audio/
-            // so the unified URL contract https://app.local/audio/<voice>/<hash>.mp3 resolves cleanly.
-            core.AddWebResourceRequestedFilter("https://app.local/audio/*", CoreWebView2WebResourceContext.All);
-            core.WebResourceRequested += OnAudioWebResourceRequested;
-
             core.NavigationStarting += (_, args) =>
             {
                 if (!args.Uri.StartsWith("https://app.local/", StringComparison.OrdinalIgnoreCase))
@@ -115,48 +110,6 @@ public sealed class MainForm : Form
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             Close();
-        }
-    }
-
-    private void OnAudioWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
-    {
-        try
-        {
-            var uri = new Uri(e.Request.Uri);
-            var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-            // Expect: ["audio", "<voiceId>", "<hash>.mp3"]
-            if (segments.Length != 3 || !segments[0].Equals("audio", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            var safeVoice = AudioHash.ValidateVoiceId(segments[1]);
-            var fileName = Path.GetFileName(segments[2]);
-            if (!fileName.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            var filePath = _guard.ResolveInsideRoot("data", "audio", safeVoice, fileName);
-            if (!File.Exists(filePath))
-            {
-                e.Response = _webView.CoreWebView2.Environment.CreateWebResourceResponse(
-                    null, 404, "Not Found", "Content-Type: text/plain");
-                return;
-            }
-
-            var bytes = File.ReadAllBytes(filePath);
-            var stream = new MemoryStream(bytes);
-            e.Response = _webView.CoreWebView2.Environment.CreateWebResourceResponse(
-                stream,
-                200,
-                "OK",
-                $"Content-Type: audio/mpeg\r\nContent-Length: {bytes.Length}\r\nAccept-Ranges: bytes\r\nCache-Control: public, max-age=31536000");
-        }
-        catch
-        {
-            e.Response = _webView.CoreWebView2.Environment.CreateWebResourceResponse(
-                null, 403, "Forbidden", "Content-Type: text/plain");
         }
     }
 

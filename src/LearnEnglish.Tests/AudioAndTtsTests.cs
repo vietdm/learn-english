@@ -55,13 +55,13 @@ public class AudioAndTtsTests : IDisposable
 
         // Missing in Aria -> falls back to default voice Andrew
         var fallbackUrl = AudioHash.ResolveExistingRelativeUrl(guard, "en-US-AriaNeural", "wake up");
-        Assert.Equal($"https://app.local/audio/{AudioHash.DefaultVoice}/{key}.mp3", fallbackUrl);
+        Assert.Equal($"https://audio.app.local/{AudioHash.DefaultVoice}/{key}.mp3", fallbackUrl);
 
         // Present in Aria -> prefers Aria
         var ariaFile = guard.ResolveInsideRoot("data", "audio", "en-US-AriaNeural", $"{key}.mp3");
         guard.WriteAllBytesAtomic(ariaFile, [0x49, 0x44, 0x33, 0x03]);
         var ariaUrl = AudioHash.ResolveExistingRelativeUrl(guard, "en-US-AriaNeural", "wake up");
-        Assert.Equal($"https://app.local/audio/en-US-AriaNeural/{key}.mp3", ariaUrl);
+        Assert.Equal($"https://audio.app.local/en-US-AriaNeural/{key}.mp3", ariaUrl);
 
         // Missing everywhere -> null
         Assert.Null(AudioHash.ResolveExistingRelativeUrl(guard, "en-US-AriaNeural", "nonexistent phrase"));

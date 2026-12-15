@@ -74,7 +74,7 @@ export async function renderWeakWordsView(container, settings, { onWeakCountChan
          </div>`;
 
     container.innerHTML = `
-      <div class="workspace-inner">
+      <div class="workspace-inner view-enter">
         <div class="study-toolbar">
           <div style="font-size:14px;color:var(--text-secondary);font-weight:700;">
             Tổng cộng <strong>${items.length}</strong> từ cần ôn kỹ · Một từ tự động tốt nghiệp khi bạn nhớ sạch ngay lần đầu tiên trong phiên ôn.

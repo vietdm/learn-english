@@ -65,7 +65,7 @@ public static partial class AudioHash
         var primaryPath = guard.ResolveInsideRoot("data", "audio", safeVoice, $"{key}.mp3");
         if (HasValidAudioFile(primaryPath))
         {
-            return $"https://app.local/audio/{safeVoice}/{key}.mp3";
+            return $"https://audio.app.local/{safeVoice}/{key}.mp3";
         }
 
         if (!safeVoice.Equals(DefaultVoice, StringComparison.OrdinalIgnoreCase))
@@ -73,7 +73,7 @@ public static partial class AudioHash
             var defaultPath = guard.ResolveInsideRoot("data", "audio", DefaultVoice, $"{key}.mp3");
             if (HasValidAudioFile(defaultPath))
             {
-                return $"https://app.local/audio/{DefaultVoice}/{key}.mp3";
+                return $"https://audio.app.local/{DefaultVoice}/{key}.mp3";
             }
         }
 

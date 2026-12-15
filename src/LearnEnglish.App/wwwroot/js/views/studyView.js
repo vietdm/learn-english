@@ -106,7 +106,7 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
   const curRate = settings.playbackRate || 1.0;
 
   container.innerHTML = `
-    <div class="workspace-inner">
+    <div class="workspace-inner view-enter">
       <div class="study-toolbar">
         <div class="study-toolbar-group">
           <span style="font-size:13px;font-weight:700;color:var(--text-muted);">Tốc độ nghe:</span>
@@ -130,9 +130,16 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
     </div>
   `;
 
+  let currentRate = settings.playbackRate || 1.0;
+
   container.querySelectorAll("[data-rate]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const rate = parseFloat(btn.dataset.rate);
+      currentRate = rate;
+      settings.playbackRate = rate;
+      container.querySelectorAll("[data-rate]").forEach((b) => {
+        b.classList.toggle("active", parseFloat(b.dataset.rate) === rate);
+      });
       onRateChange(rate);
     });
   });
@@ -151,7 +158,7 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
       return;
     }
     shadowing.start(stage.words, {
-      rate: settings.playbackRate,
+      getRate: () => currentRate,
       pauseMs: settings.autoplayPauseMs || 1500,
       onWordStart: (id) => {
         activeShadowWordId = id;
@@ -181,7 +188,7 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
       toggleButtonAudio(btn, {
         url: btn.dataset.playUrl || null,
         text: btn.dataset.playText,
-        rate: settings.playbackRate
+        rate: currentRate
       });
     });
   });

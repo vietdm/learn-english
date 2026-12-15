@@ -16,7 +16,8 @@ const state = {
   activeStageNumber: 1,
   stageMode: "study", // "study" | "smartcard"
   managerStageNumber: null,
-  renderSeq: 0
+  renderSeq: 0,
+  shellMounted: false
 };
 
 function escapeHtml(str) {
@@ -39,7 +40,13 @@ function showToast(message, variant = "info", durationMs = 3800) {
   return el;
 }
 
+let modalCloseTimer = null;
+
 function openModal(innerHtml, bindFn) {
+  if (modalCloseTimer) {
+    clearTimeout(modalCloseTimer);
+    modalCloseTimer = null;
+  }
   modalRoot.innerHTML = `<div class="modal-backdrop" role="dialog" aria-modal="true"><div class="modal-card">${innerHtml}</div></div>`;
   const backdrop = modalRoot.querySelector(".modal-backdrop");
   backdrop.addEventListener("click", (e) => {
@@ -49,7 +56,17 @@ function openModal(innerHtml, bindFn) {
 }
 
 function closeModal() {
-  modalRoot.innerHTML = "";
+  const backdrop = modalRoot.querySelector(".modal-backdrop");
+  if (!backdrop) {
+    modalRoot.innerHTML = "";
+    return;
+  }
+  if (backdrop.classList.contains("closing")) return;
+  backdrop.classList.add("closing");
+  modalCloseTimer = setTimeout(() => {
+    modalRoot.innerHTML = "";
+    modalCloseTimer = null;
+  }, 150);
 }
 
 function applyTheme(theme) {
@@ -64,11 +81,34 @@ async function refreshBootstrap(preserveActiveStage = true) {
   }
 }
 
-function renderSidebar() {
+function mountShellIfNeeded() {
+  if (state.shellMounted) return;
+  appEl.innerHTML = `
+    <aside class="sidebar" id="sidebar-root"></aside>
+    <main class="workspace">
+      <header class="workspace-header">
+        <div class="header-title-group">
+          <div class="header-meta" id="header-meta"></div>
+          <h1 class="header-title" id="header-title"></h1>
+        </div>
+        <div class="header-controls" id="header-controls"></div>
+      </header>
+      <div class="workspace-body" id="workspace-body"></div>
+    </main>
+  `;
+  state.shellMounted = true;
+}
+
+function updateSidebar() {
+  const sidebarEl = document.getElementById("sidebar-root");
+  if (!sidebarEl) return;
+
+  // Preserve sidebar stage-list scroll position across updates
+  const prevScrollTop = document.getElementById("sidebar-stage-list")?.scrollTop || 0;
+
   const b = state.bootstrap;
   const pct = b.totalStages > 0 ? Math.round((b.completedCount / b.totalStages) * 100) : 0;
 
-  // Group stages by category while preserving order
   const groups = new Map();
   for (const s of b.stages) {
     const cat = s.category || "Khác";
@@ -107,95 +147,93 @@ function renderSidebar() {
     `;
   }
 
-  return `
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <div class="brand-row">
-          <div class="brand-title">
-            <img src="assets/app-icon.png" alt="LearnEnglish" class="brand-icon-img" />
-            <span>LearnEnglish</span>
-          </div>
-          <div style="display:flex;gap:4px;">
-            <button id="btn-theme-toggle" class="icon-btn" title="Đổi giao diện Sáng / Tối">
-              ${b.settings.theme === "dark" ? icon("sun", "icon-sm") : icon("moon", "icon-sm")}
-            </button>
-            <button id="btn-open-settings" class="icon-btn" title="Cài đặt giọng đọc & học tập">
-              ${icon("settings", "icon-sm")}
-            </button>
-          </div>
+  sidebarEl.innerHTML = `
+    <div class="sidebar-header">
+      <div class="brand-row">
+        <div class="brand-title">
+          <img src="assets/app-icon.png" alt="LearnEnglish" class="brand-icon-img" />
+          <span>LearnEnglish</span>
         </div>
-        <div class="progress-summary">
-          <div style="display:flex;justify-content:space-between;">
-            <span>Hoàn thành <strong>${b.completedCount}/${b.totalStages}</strong> giai đoạn</span>
-            <strong>${pct}%</strong>
-          </div>
-          <div class="progress-bar-track">
-            <div class="progress-bar-fill" style="width:${pct}%"></div>
-          </div>
+        <div style="display:flex;gap:4px;">
+          <button id="btn-theme-toggle" class="icon-btn" title="Đổi giao diện Sáng / Tối">
+            ${b.settings.theme === "dark" ? icon("sun", "icon-sm") : icon("moon", "icon-sm")}
+          </button>
+          <button id="btn-open-settings" class="icon-btn" title="Cài đặt giọng đọc & học tập">
+            ${icon("settings", "icon-sm")}
+          </button>
         </div>
       </div>
+      <div class="progress-summary">
+        <div style="display:flex;justify-content:space-between;">
+          <span>Hoàn thành <strong>${b.completedCount}/${b.totalStages}</strong> giai đoạn</span>
+          <strong>${pct}%</strong>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+    </div>
 
-      <nav class="nav-tabs" aria-label="Điều hướng chính">
-        <button class="nav-tab ${state.activeView === "stages" ? "active" : ""}" data-nav="stages">
-          <span class="nav-tab-left">${icon("layers", "icon-sm")} Lộ trình Giai đoạn</span>
-          <span class="badge badge-teal">GĐ ${String(b.unlockedStageNumber).padStart(2, "0")}</span>
-        </button>
-        <button class="nav-tab ${state.activeView === "weakWords" ? "active" : ""}" data-nav="weakWords">
-          <span class="nav-tab-left">${icon("bookmark", "icon-sm")} Từ hay quên</span>
-          <span class="badge ${b.weakWordCount > 0 ? "badge-orange" : "badge-muted"}" id="sidebar-weak-badge">${b.weakWordCount}</span>
-        </button>
-        <button class="nav-tab ${state.activeView === "manager" ? "active" : ""}" data-nav="manager">
-          <span class="nav-tab-left">${icon("sliders", "icon-sm")} Quản lý Giai đoạn</span>
-          <span class="badge badge-muted">${b.totalStages}</span>
-        </button>
-      </nav>
+    <nav class="nav-tabs" aria-label="Điều hướng chính">
+      <button class="nav-tab ${state.activeView === "stages" ? "active" : ""}" data-nav="stages">
+        <span class="nav-tab-left">${icon("layers", "icon-sm")} Lộ trình Giai đoạn</span>
+        <span class="badge badge-teal">GĐ ${String(b.unlockedStageNumber).padStart(2, "0")}</span>
+      </button>
+      <button class="nav-tab ${state.activeView === "weakWords" ? "active" : ""}" data-nav="weakWords">
+        <span class="nav-tab-left">${icon("bookmark", "icon-sm")} Từ hay quên</span>
+        <span class="badge ${b.weakWordCount > 0 ? "badge-orange" : "badge-muted"}" id="sidebar-weak-badge">${b.weakWordCount}</span>
+      </button>
+      <button class="nav-tab ${state.activeView === "manager" ? "active" : ""}" data-nav="manager">
+        <span class="nav-tab-left">${icon("sliders", "icon-sm")} Quản lý Giai đoạn</span>
+        <span class="badge badge-muted">${b.totalStages}</span>
+      </button>
+    </nav>
 
-      <div class="stage-list" id="sidebar-stage-list">${stagesHtml}</div>
-    </aside>
+    <div class="stage-list" id="sidebar-stage-list">${stagesHtml}</div>
   `;
+
+  const listEl = document.getElementById("sidebar-stage-list");
+  if (listEl) listEl.scrollTop = prevScrollTop;
+
+  bindSidebarEvents();
 }
 
-async function renderWorkspace() {
+function updateHeader() {
+  const b = state.bootstrap;
+  const activeStageMeta = b.stages.find((s) => s.stageNumber === state.activeStageNumber);
+  const metaEl = document.getElementById("header-meta");
+  const titleEl = document.getElementById("header-title");
+  if (!metaEl || !titleEl) return;
+
+  if (state.activeView === "stages" && activeStageMeta) {
+    metaEl.textContent = `Giai đoạn ${String(activeStageMeta.stageNumber).padStart(2, "0")} · ${activeStageMeta.category} · ${activeStageMeta.wordCount} từ${activeStageMeta.isCompleted ? " · Đã hoàn thành" : ""}`;
+    titleEl.textContent = activeStageMeta.title;
+  } else if (state.activeView === "weakWords") {
+    metaEl.textContent = "Ôn tập tập trung các từ từng sai hoặc bấm Gợi ý";
+    titleEl.textContent = "Từ hay quên";
+  } else {
+    metaEl.textContent = "Thêm giai đoạn, thêm/sửa từ vựng, tự lưu Markdown & tự tạo MP3 offline";
+    titleEl.textContent = "Quản lý Giai đoạn";
+  }
+}
+
+async function renderWorkspace({ smoothScrollTop = true } = {}) {
   const seq = ++state.renderSeq;
   stopStudyAudio();
   unmountSmartcard();
   stopAudio();
 
+  mountShellIfNeeded();
+  updateSidebar();
+  updateHeader();
+
   const b = state.bootstrap;
   const activeStageMeta = b.stages.find((s) => s.stageNumber === state.activeStageNumber);
-
-  let headerTitle = "";
-  let headerMeta = "";
-  let headerRight = "";
-
-  if (state.activeView === "stages" && activeStageMeta) {
-    headerMeta = `Giai đoạn ${String(activeStageMeta.stageNumber).padStart(2, "0")} · ${escapeHtml(activeStageMeta.category)} · ${activeStageMeta.wordCount} từ ${activeStageMeta.isCompleted ? "· Đã hoàn thành" : ""}`;
-    headerTitle = activeStageMeta.title;
-  } else if (state.activeView === "weakWords") {
-    headerMeta = "Ôn tập tập trung các từ từng sai hoặc bấm Gợi ý";
-    headerTitle = "Từ hay quên";
-  } else {
-    headerMeta = "Thêm giai đoạn, thêm/sửa từ vựng, tự lưu Markdown & tự tạo MP3 offline";
-    headerTitle = "Quản lý Giai đoạn";
-  }
-
-  appEl.innerHTML = `
-    ${renderSidebar()}
-    <main class="workspace">
-      <header class="workspace-header">
-        <div class="header-title-group">
-          <div class="header-meta">${headerMeta}</div>
-          <h1 class="header-title">${escapeHtml(headerTitle)}</h1>
-        </div>
-        <div class="header-controls">${headerRight}</div>
-      </header>
-      <div class="workspace-body" id="workspace-body"></div>
-    </main>
-  `;
-
-  bindShellEvents();
-
   const bodyEl = document.getElementById("workspace-body");
+
+  if (smoothScrollTop && bodyEl && bodyEl.scrollTop > 0) {
+    bodyEl.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   try {
     if (state.activeView === "stages" && activeStageMeta) {
@@ -207,14 +245,13 @@ async function renderWorkspace() {
             try {
               const res = await invoke("settings:update", { playbackRate: rate });
               state.bootstrap.settings = res.settings;
-              renderWorkspace();
             } catch (err) {
               showToast(err.message, "error");
             }
           },
           onGoSmartcard: () => {
             state.stageMode = "smartcard";
-            renderWorkspace();
+            renderWorkspace({ smoothScrollTop: true });
           },
           escapeHtml
         });
@@ -223,7 +260,7 @@ async function renderWorkspace() {
           isWeakMode: false,
           onBackToStudy: () => {
             state.stageMode = "study";
-            renderWorkspace();
+            renderWorkspace({ smoothScrollTop: true });
           },
           onStageCompleted: async (res) => {
             await refreshBootstrap(true);
@@ -231,7 +268,7 @@ async function renderWorkspace() {
               state.activeStageNumber = res.nextStageNumber;
               state.stageMode = "study";
             }
-            renderWorkspace();
+            renderWorkspace({ smoothScrollTop: true });
           },
           onWeakCountChanged: async () => {
             const latest = await invoke("app:bootstrap");
@@ -241,9 +278,6 @@ async function renderWorkspace() {
               badge.textContent = String(latest.weakWordCount);
               badge.className = `badge ${latest.weakWordCount > 0 ? "badge-orange" : "badge-muted"}`;
             }
-          },
-          onSettingsChanged: (newSettings) => {
-            state.bootstrap.settings = newSettings;
           },
           onShowToast: showToast,
           escapeHtml
@@ -268,12 +302,12 @@ async function renderWorkspace() {
         selectedStageNumber: state.managerStageNumber,
         onSelectStage: (num) => {
           state.managerStageNumber = num;
-          renderWorkspace();
+          renderWorkspace({ smoothScrollTop: true });
         },
         onDataMutated: async (focusStageNum) => {
           await refreshBootstrap(true);
           state.managerStageNumber = focusStageNum;
-          renderWorkspace();
+          renderWorkspace({ smoothScrollTop: false });
         },
         onShowToast: showToast,
         openModal,
@@ -288,13 +322,18 @@ async function renderWorkspace() {
   }
 }
 
-function bindShellEvents() {
+function bindSidebarEvents() {
   document.getElementById("btn-theme-toggle")?.addEventListener("click", async () => {
     const nextTheme = state.bootstrap.settings.theme === "dark" ? "light" : "dark";
-    const res = await invoke("settings:update", { theme: nextTheme });
-    state.bootstrap.settings = res.settings;
     applyTheme(nextTheme);
-    renderWorkspace();
+    state.bootstrap.settings.theme = nextTheme;
+    updateSidebar();
+    try {
+      const res = await invoke("settings:update", { theme: nextTheme });
+      state.bootstrap.settings = res.settings;
+    } catch (err) {
+      showToast(err.message, "error");
+    }
   });
 
   document.getElementById("btn-open-settings")?.addEventListener("click", openSettingsModal);
@@ -303,7 +342,7 @@ function bindShellEvents() {
     btn.addEventListener("click", async () => {
       state.activeView = btn.dataset.nav;
       await refreshBootstrap(true);
-      renderWorkspace();
+      renderWorkspace({ smoothScrollTop: true });
     });
   });
 
@@ -318,7 +357,7 @@ function bindShellEvents() {
       state.activeView = "stages";
       state.activeStageNumber = num;
       state.stageMode = "study";
-      renderWorkspace();
+      renderWorkspace({ smoothScrollTop: true });
     });
   });
 }
@@ -394,7 +433,7 @@ function openSettingsModal() {
       state.bootstrap.settings = res.settings;
       closeModal();
       showToast("Đã lưu cài đặt.", "success");
-      renderWorkspace();
+      renderWorkspace({ smoothScrollTop: false });
     });
   });
 }
@@ -419,7 +458,7 @@ onEvent("audio:progress", async (ev) => {
     await refreshBootstrap(true);
     if (!document.querySelector(".modal-backdrop") &&
         (state.activeView === "manager" || (state.activeView === "stages" && state.stageMode === "study"))) {
-      renderWorkspace();
+      renderWorkspace({ smoothScrollTop: false });
     }
   }
 });
@@ -431,13 +470,13 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (state.stageMode !== "study") {
       state.stageMode = "study";
-      renderWorkspace();
+      renderWorkspace({ smoothScrollTop: true });
     }
   } else if (e.ctrlKey && e.key === "2" && state.activeView === "stages") {
     e.preventDefault();
     if (state.stageMode !== "smartcard") {
       state.stageMode = "smartcard";
-      renderWorkspace();
+      renderWorkspace({ smoothScrollTop: true });
     }
   }
 });
@@ -446,7 +485,7 @@ window.addEventListener("keydown", (e) => {
 (async () => {
   try {
     await refreshBootstrap(false);
-    await renderWorkspace();
+    await renderWorkspace({ smoothScrollTop: false });
   } catch (err) {
     appEl.innerHTML = `<div style="padding:32px;color:var(--error);font-weight:700;">Lỗi khởi động ứng dụng: ${escapeHtml(err.message)}</div>`;
   }
