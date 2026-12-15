@@ -29,6 +29,7 @@ public sealed class MainForm : Form
     private readonly bool _startMinimized;
 
     private UserSettings _currentSettings = new();
+    private NotificationToastForm? _activeToast;
     private bool _forceExit;
     private bool _hasShownMinimizeTip;
     private bool _allowInitialVisible = true;
@@ -187,6 +188,13 @@ public sealed class MainForm : Form
 
     private void ShowStudyReminderNotification(bool isTest = false)
     {
+        if (IsDisposed || Disposing) return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(() => ShowStudyReminderNotification(isTest));
+            return;
+        }
+
         try
         {
             var stages = new StageRepository(_guard).LoadAll();
@@ -194,32 +202,92 @@ public sealed class MainForm : Form
             var activeStage = stages.FirstOrDefault(s => s.StageNumber == progress.UnlockedStageNumber)
                 ?? stages.FirstOrDefault();
 
-            var weakCount = progress.WeakWords.Count;
-            string body;
-            if (activeStage is not null)
+            var validLookup = stages
+                .SelectMany(s => s.Words.Select(w => (Stage: s, Word: w)))
+                .ToDictionary(x => x.Word.Id, x => x, StringComparer.OrdinalIgnoreCase);
+
+            var validWeakIds = progress.WeakWords.Keys.Where(validLookup.ContainsKey).ToList();
+            int weakCount = validWeakIds.Count;
+
+            // Pick a spotlight word (50% chance from Weak Words if any exist, otherwise from current stage)
+            (StageDocument Stage, VocabEntry Word)? spotlight = null;
+            if (validWeakIds.Count > 0 && (activeStage is null || activeStage.Words.Count == 0 || Random.Shared.Next(2) == 0))
             {
-                body = weakCount > 0
-                    ? $"Đến giờ học Giai đoạn {activeStage.StageNumber:D2} — {activeStage.Title}! Bạn còn {weakCount} từ hay quên cần ôn."
-                    : $"Đến giờ học Giai đoạn {activeStage.StageNumber:D2} — {activeStage.Title}! Dành vài phút luyện từ vựng & phát âm nhé.";
+                var pickId = validWeakIds[Random.Shared.Next(validWeakIds.Count)];
+                spotlight = validLookup[pickId];
+            }
+            else if (activeStage is not null && activeStage.Words.Count > 0)
+            {
+                var w = activeStage.Words[Random.Shared.Next(activeStage.Words.Count)];
+                spotlight = (activeStage, w);
+            }
+
+            ToastNotificationPayload payload;
+            var testTag = isTest ? " · Thử nghiệm" : "";
+            if (spotlight.HasValue)
+            {
+                var (st, w) = spotlight.Value;
+                var footer = weakCount > 0
+                    ? $"Nhắc nhở học bài{testTag} · Hiện còn {weakCount} từ hay quên cần ôn"
+                    : $"Nhắc nhở học bài{testTag} · Dành vài phút luyện Smartcard nhé";
+
+                payload = new ToastNotificationPayload(
+                    HeaderMeta: $"LearnEnglish · Giai đoạn {st.StageNumber:D2} — {st.Title}",
+                    Headline: w.Term,
+                    Ipa: w.Ipa,
+                    BodyText: w.MeaningVi,
+                    ExampleText: string.IsNullOrWhiteSpace(w.ExampleEn) ? null : $"“{w.ExampleEn}”",
+                    FooterNote: footer,
+                    PrimaryButtonText: "Vào học ngay",
+                    IsDark: IsDarkTheme(_currentSettings.Theme),
+                    IsVocabSpotlight: true);
             }
             else
             {
-                body = "Dành vài phút ôn từ vựng và luyện phát âm tiếng Anh cùng LearnEnglish nhé!";
+                payload = new ToastNotificationPayload(
+                    HeaderMeta: $"LearnEnglish · Nhắc nhở học bài{testTag}",
+                    Headline: "Đến giờ ôn từ vựng rồi!",
+                    Ipa: null,
+                    BodyText: "Dành vài phút ôn từ vựng và luyện phát âm tiếng Anh cùng LearnEnglish nhé.",
+                    ExampleText: null,
+                    FooterNote: null,
+                    PrimaryButtonText: "Mở LearnEnglish",
+                    IsDark: IsDarkTheme(_currentSettings.Theme),
+                    IsVocabSpotlight: false);
             }
 
-            if (isTest)
-            {
-                body = "[Thử nghiệm] " + body;
-            }
-
-            var wasVisible = _trayIcon.Visible;
-            if (!wasVisible) _trayIcon.Visible = true;
-            _trayIcon.ShowBalloonTip(8000, "Nhắc nhở học bài · LearnEnglish", body, ToolTipIcon.Info);
+            ShowCustomToast(payload);
         }
         catch
         {
             // Never crash on notification display
         }
+    }
+
+    private void ShowCustomToast(ToastNotificationPayload payload)
+    {
+        if (_activeToast is not null && !_activeToast.IsDisposed)
+        {
+            try { _activeToast.Close(); } catch { }
+            _activeToast = null;
+        }
+
+        var logoPng = Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "app-icon.png");
+        if (!File.Exists(logoPng))
+        {
+            logoPng = _guard.ResolveInsideRoot("src", "LearnEnglish.App", "wwwroot", "assets", "app-icon.png");
+        }
+
+        var toast = new NotificationToastForm(payload, RestoreFromTray, logoPng);
+        toast.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeToast, toast))
+            {
+                _activeToast = null;
+            }
+        };
+        _activeToast = toast;
+        toast.Show();
     }
 
     private void HideToTray(bool showTip)
@@ -230,11 +298,16 @@ public sealed class MainForm : Form
         if (showTip)
         {
             _hasShownMinimizeTip = true;
-            _trayIcon.ShowBalloonTip(
-                4000,
-                "LearnEnglish đang chạy nền",
-                "Ứng dụng đã thu nhỏ xuống khay hệ thống. Nhấn đúp icon để mở lại hoặc chuột phải để Thoát.",
-                ToolTipIcon.Info);
+            ShowCustomToast(new ToastNotificationPayload(
+                HeaderMeta: "LearnEnglish · Đang chạy nền",
+                Headline: "Đã thu nhỏ xuống khay hệ thống",
+                Ipa: null,
+                BodyText: "Nhấn đúp vào icon LearnEnglish ở khay công cụ để mở lại ứng dụng, hoặc click chuột phải để chọn Thoát.",
+                ExampleText: null,
+                FooterNote: null,
+                PrimaryButtonText: "Mở lại ngay",
+                IsDark: IsDarkTheme(_currentSettings.Theme),
+                IsVocabSpotlight: false));
         }
     }
 
@@ -497,6 +570,11 @@ public sealed class MainForm : Form
 
         _reminderTimer.Stop();
         _reminderTimer.Dispose();
+        if (_activeToast is not null && !_activeToast.IsDisposed)
+        {
+            try { _activeToast.Close(); } catch { }
+            _activeToast = null;
+        }
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _trayMenu.Dispose();
