@@ -6,6 +6,9 @@ namespace LearnEnglish.App;
 
 internal static class Program
 {
+    private const string SingleInstanceMutexName = @"Local\LearnEnglish_SingleInstance_Mutex";
+    private const string ShowWindowEventName = @"Local\LearnEnglish_ShowWindow_Event";
+
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(int dwProcessId);
     private const int AttachParentProcess = -1;
@@ -22,8 +25,20 @@ internal static class Program
             return RunGenerateAudioCli(guard, args).GetAwaiter().GetResult();
         }
 
+        using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName);
+
+        if (!createdNew)
+        {
+            // Another instance is already running (possibly minimized in tray) — bring it to front
+            showEvent.Set();
+            return 0;
+        }
+
+        var startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+
         ApplicationConfiguration.Initialize();
-        using var form = new MainForm(guard);
+        using var form = new MainForm(guard, startMinimized, showEvent);
         Application.Run(form);
         return 0;
     }

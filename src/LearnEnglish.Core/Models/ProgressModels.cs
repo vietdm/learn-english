@@ -15,7 +15,11 @@ public sealed record UserSettings(
     int AutoplayPauseMs = 1500,
     string SmartcardDirection = "mixed",
     bool ShuffleSmartcard = true,
-    bool AutoPlayOnAnswer = true);
+    bool AutoPlayOnAnswer = true,
+    bool StartWithWindows = false,
+    bool RunInBackground = true,
+    bool NotificationsEnabled = false,
+    int NotificationIntervalMinutes = 60);
 
 public sealed class SmartcardSessionState
 {

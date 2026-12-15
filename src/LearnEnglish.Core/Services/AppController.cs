@@ -650,8 +650,26 @@ public sealed class AppController : IDisposable
         var dir = SmartcardEngine.NormalizeDirection(GetString(payload, "smartcardDirection") ?? s.SmartcardDirection);
         var shuffle = GetBool(payload, "shuffleSmartcard", s.ShuffleSmartcard);
         var autoPlay = GetBool(payload, "autoPlayOnAnswer", s.AutoPlayOnAnswer);
+        var startWithWindows = GetBool(payload, "startWithWindows", s.StartWithWindows);
+        var runInBackground = GetBool(payload, "runInBackground", s.RunInBackground);
+        var notificationsEnabled = GetBool(payload, "notificationsEnabled", s.NotificationsEnabled);
+        var notificationIntervalMinutes = Math.Clamp(
+            GetInt(payload, "notificationIntervalMinutes", s.NotificationIntervalMinutes),
+            1,
+            1440);
 
-        progress.Settings = new UserSettings(theme, rate, voice, pauseMs, dir, shuffle, autoPlay);
+        progress.Settings = new UserSettings(
+            theme,
+            rate,
+            voice,
+            pauseMs,
+            dir,
+            shuffle,
+            autoPlay,
+            startWithWindows,
+            runInBackground,
+            notificationsEnabled,
+            notificationIntervalMinutes);
         _progressStore.Save(progress);
         return new { settings = progress.Settings };
     }

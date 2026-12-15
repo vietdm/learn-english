@@ -242,6 +242,32 @@ public class AppControllerTests : IDisposable
         Assert.Equal(expected, res.RootElement.GetProperty("data").GetProperty("settings").GetProperty("playbackRate").GetDouble());
     }
 
+    [Fact]
+    public async Task SettingsUpdate_PersistsStartupBackgroundAndNotificationOptions()
+    {
+        var ctrl = new AppController(new ProjectPathGuard(_tempRoot), new FakeTts(false));
+        using var res = await CallAsync(ctrl, "settings:update", new
+        {
+            startWithWindows = true,
+            runInBackground = true,
+            notificationsEnabled = true,
+            notificationIntervalMinutes = 45
+        });
+
+        Assert.True(res.RootElement.GetProperty("ok").GetBoolean());
+        var s = res.RootElement.GetProperty("data").GetProperty("settings");
+        Assert.True(s.GetProperty("startWithWindows").GetBoolean());
+        Assert.True(s.GetProperty("runInBackground").GetBoolean());
+        Assert.True(s.GetProperty("notificationsEnabled").GetBoolean());
+        Assert.Equal(45, s.GetProperty("notificationIntervalMinutes").GetInt32());
+
+        using var low = await CallAsync(ctrl, "settings:update", new { notificationIntervalMinutes = 0 });
+        Assert.Equal(1, low.RootElement.GetProperty("data").GetProperty("settings").GetProperty("notificationIntervalMinutes").GetInt32());
+
+        using var high = await CallAsync(ctrl, "settings:update", new { notificationIntervalMinutes = 9999 });
+        Assert.Equal(1440, high.RootElement.GetProperty("data").GetProperty("settings").GetProperty("notificationIntervalMinutes").GetInt32());
+    }
+
     private sealed class FakeTts(bool failAlways) : IEdgeTtsSynthesizer
     {
         public Task<byte[]> SynthesizeMp3Async(string text, string voiceId, CancellationToken ct)

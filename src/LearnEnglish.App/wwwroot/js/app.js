@@ -391,12 +391,50 @@ function openSettingsModal() {
         <input name="autoplayPauseMs" type="number" min="500" max="5000" step="250" class="text-input" value="${s.autoplayPauseMs}" />
       </div>
       <div class="form-field full">
-        <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;">
+        <label class="settings-check-row">
           <input type="checkbox" name="autoPlayOnAnswer" ${s.autoPlayOnAnswer !== false ? "checked" : ""} />
-          Tự động phát âm khi trả lời xong 1 thẻ Smartcard
+          <span>Tự động phát âm khi trả lời xong 1 thẻ Smartcard</span>
         </label>
       </div>
-      <div class="form-field full" style="padding-top:8px;border-top:1px solid var(--border-subtle);flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+
+      <div class="form-field full">
+        <div class="settings-section-title">Hệ thống & Thông báo nhắc nhở</div>
+      </div>
+
+      <div class="form-field full">
+        <label class="settings-check-row">
+          <input type="checkbox" name="startWithWindows" ${s.startWithWindows ? "checked" : ""} />
+          <span>Khởi động cùng Windows <span style="display:block;font-size:12.5px;font-weight:600;color:var(--text-muted);">Tự động chạy thu nhỏ ở khay hệ thống khi mở máy.</span></span>
+        </label>
+      </div>
+
+      <div class="form-field full">
+        <label class="settings-check-row">
+          <input type="checkbox" name="runInBackground" ${s.runInBackground !== false ? "checked" : ""} />
+          <span>Cho phép ứng dụng chạy nền <span style="display:block;font-size:12.5px;font-weight:600;color:var(--text-muted);">Bấm Đóng (X) sẽ thu nhỏ xuống khay công cụ. Nhấn đúp icon để mở lại, chuột phải để Thoát.</span></span>
+        </label>
+      </div>
+
+      <div class="form-field full">
+        <label class="settings-check-row">
+          <input type="checkbox" name="notificationsEnabled" id="chk-notif-enabled" ${s.notificationsEnabled ? "checked" : ""} />
+          <span>Cho phép thông báo nhắc nhở học bài</span>
+        </label>
+      </div>
+
+      <div class="form-field full" id="notif-interval-wrap" style="${s.notificationsEnabled ? "" : "display:none;"}">
+        <div class="settings-subbox">
+          <div class="form-field" style="flex:1;min-width:200px;">
+            <label class="form-label">Thời gian giãn cách giữa các lần thông báo (phút)</label>
+            <input name="notificationIntervalMinutes" type="number" min="1" max="1440" step="1" class="text-input" value="${s.notificationIntervalMinutes || 60}" />
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-test-notif" style="height:44px;">
+            ${icon("sparkles", "icon-sm")} Thử thông báo ngay
+          </button>
+        </div>
+      </div>
+
+      <div class="form-field full" style="padding-top:10px;border-top:1px solid var(--border-subtle);flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <button type="button" class="btn btn-outline btn-sm" id="btn-gen-all-voice">
           ${icon("volume", "icon-sm")} Tạo MP3 còn thiếu cho giọng đang chọn
         </button>
@@ -409,6 +447,23 @@ function openSettingsModal() {
   `, (modalEl) => {
     modalEl.querySelector("#m-close")?.addEventListener("click", closeModal);
     modalEl.querySelector("#m-cancel")?.addEventListener("click", closeModal);
+
+    const chkNotif = modalEl.querySelector("#chk-notif-enabled");
+    const intervalWrap = modalEl.querySelector("#notif-interval-wrap");
+    chkNotif?.addEventListener("change", () => {
+      if (intervalWrap) {
+        intervalWrap.style.display = chkNotif.checked ? "" : "none";
+      }
+    });
+
+    modalEl.querySelector("#btn-test-notif")?.addEventListener("click", async () => {
+      try {
+        await invoke("ui:testNotification");
+        showToast("Đã gửi thông báo thử nghiệm lên Windows!", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
 
     modalEl.querySelector("#btn-gen-all-voice")?.addEventListener("click", async () => {
       const selectedVoice = modalEl.querySelector("[name='voice']").value;
@@ -428,7 +483,11 @@ function openSettingsModal() {
         voice: fd.get("voice"),
         playbackRate: parseFloat(fd.get("playbackRate")),
         autoplayPauseMs: parseInt(fd.get("autoplayPauseMs"), 10),
-        autoPlayOnAnswer: modalEl.querySelector("[name='autoPlayOnAnswer']").checked
+        autoPlayOnAnswer: modalEl.querySelector("[name='autoPlayOnAnswer']").checked,
+        startWithWindows: modalEl.querySelector("[name='startWithWindows']").checked,
+        runInBackground: modalEl.querySelector("[name='runInBackground']").checked,
+        notificationsEnabled: modalEl.querySelector("[name='notificationsEnabled']").checked,
+        notificationIntervalMinutes: parseInt(fd.get("notificationIntervalMinutes"), 10) || 60
       });
       state.bootstrap.settings = res.settings;
       closeModal();
