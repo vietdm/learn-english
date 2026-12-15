@@ -2,6 +2,7 @@
 src/**/bin/
 src/**/obj/
 app/
+LearnEnglish.lnk
 .vs/
 *.user
 
