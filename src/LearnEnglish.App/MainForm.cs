@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using LearnEnglish.Core.Services;
 using LearnEnglish.Core.Storage;
@@ -8,6 +9,14 @@ namespace LearnEnglish.App;
 
 public sealed class MainForm : Form
 {
+    private const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
     private readonly ProjectPathGuard _guard;
     private readonly AppController _controller;
     private readonly WebView2 _webView;
@@ -37,7 +46,54 @@ public sealed class MainForm : Form
         Controls.Add(_webView);
 
         Load += OnFormLoad;
+        HandleCreated += (_, _) => ApplySavedThemeToTitleBar();
         FormClosing += OnFormClosing;
+    }
+
+    private void ApplySavedThemeToTitleBar()
+    {
+        try
+        {
+            var stages = new StageRepository(_guard).LoadAll();
+            var progress = new ProgressStore(_guard).Load(stages);
+            ApplyTitleBarTheme(string.Equals(progress.Settings.Theme, "dark", StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            ApplyTitleBarTheme(false);
+        }
+    }
+
+    private void ApplyTitleBarTheme(bool isDark)
+    {
+        if (IsDisposed || Disposing) return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(() => ApplyTitleBarTheme(isDark));
+            return;
+        }
+
+        BackColor = isDark ? Color.FromArgb(0x0F, 0x17, 0x2A) : Color.FromArgb(0xF8, 0xFA, 0xFC);
+
+        if (!IsHandleCreated) return;
+        try
+        {
+            int darkVal = isDark ? 1 : 0;
+            if (DwmSetWindowAttribute(Handle, DwmwaUseImmersiveDarkMode, ref darkVal, sizeof(int)) != 0)
+            {
+                DwmSetWindowAttribute(Handle, DwmwaUseImmersiveDarkModeBefore20H1, ref darkVal, sizeof(int));
+            }
+
+            // Windows 11 custom caption & text color (COLORREF 0x00BBGGRR)
+            int captionColor = isDark ? 0x0024130B : 0x00FFFFFF; // #0B1324 dark / #FFFFFF light
+            int textColor = isDark ? 0x00F9F5F1 : 0x002A170F;    // #F1F5F9 dark / #0F172A light
+            DwmSetWindowAttribute(Handle, DwmwaCaptionColor, ref captionColor, sizeof(int));
+            DwmSetWindowAttribute(Handle, DwmwaTextColor, ref textColor, sizeof(int));
+        }
+        catch
+        {
+            // Ignore on Windows versions that don't support these DWM attributes
+        }
     }
 
     private async void OnFormLoad(object? sender, EventArgs e)
@@ -125,6 +181,7 @@ public sealed class MainForm : Form
             }
 
             var responseJson = await _controller.HandleMessageAsync(requestJson, _cts.Token);
+            TrySyncTitleBarThemeFromResponse(responseJson);
             PostJsonToWebView(responseJson);
         }
         catch (OperationCanceledException)
@@ -135,6 +192,25 @@ public sealed class MainForm : Form
         {
             var err = JsonSerializer.Serialize(new { id = string.Empty, ok = false, error = ex.Message }, EventJsonOptions);
             PostJsonToWebView(err);
+        }
+    }
+
+    private void TrySyncTitleBarThemeFromResponse(string responseJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(responseJson);
+            if (!doc.RootElement.TryGetProperty("ok", out var okEl) || !okEl.GetBoolean()) return;
+            if (!doc.RootElement.TryGetProperty("data", out var dataEl) || dataEl.ValueKind != JsonValueKind.Object) return;
+            if (!dataEl.TryGetProperty("settings", out var settingsEl) || settingsEl.ValueKind != JsonValueKind.Object) return;
+            if (settingsEl.TryGetProperty("theme", out var themeEl) && themeEl.ValueKind == JsonValueKind.String)
+            {
+                ApplyTitleBarTheme(string.Equals(themeEl.GetString(), "dark", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        catch
+        {
+            // Ignore parse errors
         }
     }
 
