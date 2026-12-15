@@ -72,8 +72,7 @@ public class AudioAndTtsTests : IDisposable
     {
         var dt = DateTimeOffset.FromUnixTimeSeconds(1_700_000_123L);
         var token = EdgeTtsClient.GenerateSecMsGec(dt);
-        Assert.Equal(64, token.Length);
-        Assert.Matches("^[0-9A-F]{64}$", token);
+        Assert.Equal("0919602B5750900A-EC9DD394F23CB5635CF62A0E8E24136DCD32B26D10C543B10082E482D7516397", token);
         // Same 5-minute bucket produces identical token
         var sameBucket = DateTimeOffset.FromUnixTimeSeconds(1_700_000_199L);
         Assert.Equal(token, EdgeTtsClient.GenerateSecMsGec(sameBucket));
