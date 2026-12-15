@@ -1,6 +1,6 @@
 import { icon } from "../icons.js";
 import { invoke } from "../bridge.js";
-import { playAudio } from "../audioPlayer.js";
+import { toggleButtonAudio } from "../audioPlayer.js";
 import { renderSmartcardView, unmountSmartcard } from "./smartcardView.js";
 
 export async function renderWeakWordsView(container, settings, { onWeakCountChanged, onShowToast, escapeHtml }) {
@@ -94,7 +94,7 @@ export async function renderWeakWordsView(container, settings, { onWeakCountChan
 
     container.querySelectorAll("[data-play-text]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        playAudio({
+        toggleButtonAudio(btn, {
           url: btn.dataset.playUrl || null,
           text: btn.dataset.playText,
           rate: settings.playbackRate

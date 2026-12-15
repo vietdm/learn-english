@@ -152,6 +152,27 @@ public sealed class ProgressStore
         var newFront = queue.Count > 0 ? queue[0] : null;
         var frontUnchanged = prevFront is not null && string.Equals(prevFront, newFront, StringComparison.OrdinalIgnoreCase);
 
+        var cardDirs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (session.CardDirections is not null)
+        {
+            foreach (var (k, v) in session.CardDirections)
+            {
+                if (validIds.Contains(k))
+                {
+                    cardDirs[k] = v;
+                }
+            }
+        }
+        if (string.Equals(session.Direction, SmartcardEngine.Mixed, StringComparison.OrdinalIgnoreCase))
+        {
+            var missing = queue.Where(id => !cardDirs.ContainsKey(id)).ToList();
+            if (missing.Count > 0)
+            {
+                var assigned = SmartcardEngine.AssignBalancedCardDirections(missing, Random.Shared);
+                foreach (var (k, v) in assigned) cardDirs[k] = v;
+            }
+        }
+
         return new SmartcardSessionState
         {
             StageNumber = stage.StageNumber,
@@ -159,6 +180,7 @@ public sealed class ProgressStore
             QueueWordIds = queue,
             CleanMasteredWordIds = clean,
             DirtyWordIds = dirty,
+            CardDirections = cardDirs,
             CurrentTurnHintStep = frontUnchanged ? session.CurrentTurnHintStep : 0
         };
     }

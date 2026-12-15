@@ -171,16 +171,6 @@ async function renderWorkspace() {
   if (state.activeView === "stages" && activeStageMeta) {
     headerMeta = `Giai đoạn ${String(activeStageMeta.stageNumber).padStart(2, "0")} · ${escapeHtml(activeStageMeta.category)} · ${activeStageMeta.wordCount} từ ${activeStageMeta.isCompleted ? "· Đã hoàn thành" : ""}`;
     headerTitle = activeStageMeta.title;
-    headerRight = `
-      <div class="segmented" role="group" aria-label="Chế độ học">
-        <button id="mode-study" class="${state.stageMode === "study" ? "active" : ""}">
-          ${icon("book", "icon-sm")} Chế độ Đầy đủ
-        </button>
-        <button id="mode-smartcard" class="${state.stageMode === "smartcard" ? "active" : ""}">
-          ${icon("sparkles", "icon-sm")} Smartcard
-        </button>
-      </div>
-    `;
   } else if (state.activeView === "weakWords") {
     headerMeta = "Ôn tập tập trung các từ từng sai hoặc bấm Gợi ý";
     headerTitle = "Từ hay quên";
@@ -231,6 +221,10 @@ async function renderWorkspace() {
       } else {
         await renderSmartcardView(bodyEl, state.activeStageNumber, b.settings, {
           isWeakMode: false,
+          onBackToStudy: () => {
+            state.stageMode = "study";
+            renderWorkspace();
+          },
           onStageCompleted: async (res) => {
             await refreshBootstrap(true);
             if (res.nextStageNumber) {
@@ -323,22 +317,9 @@ function bindShellEvents() {
       }
       state.activeView = "stages";
       state.activeStageNumber = num;
-      renderWorkspace();
-    });
-  });
-
-  document.getElementById("mode-study")?.addEventListener("click", () => {
-    if (state.stageMode !== "study") {
       state.stageMode = "study";
       renderWorkspace();
-    }
-  });
-
-  document.getElementById("mode-smartcard")?.addEventListener("click", () => {
-    if (state.stageMode !== "smartcard") {
-      state.stageMode = "smartcard";
-      renderWorkspace();
-    }
+    });
   });
 }
 
@@ -361,8 +342,9 @@ function openSettingsModal() {
       <div class="form-field">
         <label class="form-label">Tốc độ nghe mặc định</label>
         <select name="playbackRate" class="select-input">
-          <option value="1" ${s.playbackRate >= 0.9 ? "selected" : ""}>1.0x (Chuẩn)</option>
-          <option value="0.75" ${s.playbackRate < 0.9 ? "selected" : ""}>0.75x (Chậm để soi IPA)</option>
+          <option value="1" ${s.playbackRate > 0.87 ? "selected" : ""}>1.0x (Chuẩn)</option>
+          <option value="0.75" ${s.playbackRate > 0.62 && s.playbackRate <= 0.87 ? "selected" : ""}>0.75x (Chậm)</option>
+          <option value="0.5" ${s.playbackRate <= 0.62 ? "selected" : ""}>0.5x (Rất chậm — Soi IPA)</option>
         </select>
       </div>
       <div class="form-field">

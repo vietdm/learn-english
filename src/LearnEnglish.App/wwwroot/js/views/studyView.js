@@ -1,5 +1,5 @@
 import { icon } from "../icons.js";
-import { playAudio, ShadowingPlayer } from "../audioPlayer.js";
+import { toggleButtonAudio, ShadowingPlayer } from "../audioPlayer.js";
 
 const shadowing = new ShadowingPlayer();
 
@@ -10,6 +10,7 @@ export function stopStudyAudio() {
 export function renderStudyView(container, stage, settings, { onRateChange, onGoSmartcard, escapeHtml }) {
   shadowing.stop();
   let activeShadowWordId = null;
+  let activeShadowClip = null; // { wordId, part: "term" | "example" }
 
   const updateShadowUI = () => {
     const btn = container.querySelector("#btn-shadowing");
@@ -26,6 +27,14 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
         el.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     });
+    container.querySelectorAll("[data-clip-part]").forEach((playEl) => {
+      if (!playEl.dataset.idleHtml) playEl.dataset.idleHtml = playEl.innerHTML;
+      const isClipActive = activeShadowClip &&
+        playEl.dataset.clipWordId === activeShadowClip.wordId &&
+        playEl.dataset.clipPart === activeShadowClip.part;
+      playEl.classList.toggle("playing", Boolean(isClipActive));
+      playEl.innerHTML = isClipActive ? icon("pause", "icon-sm") : playEl.dataset.idleHtml;
+    });
   };
 
   const wordsHtml = stage.words.length === 0
@@ -37,6 +46,8 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
           <div class="vocab-term-row">
             <span class="vocab-term">${escapeHtml(w.term)}</span>
             <button class="play-btn ${w.termAudioUrl ? "" : "fallback-only"}"
+                    data-clip-word-id="${escapeHtml(w.id)}"
+                    data-clip-part="term"
                     data-play-url="${escapeHtml(w.termAudioUrl || "")}"
                     data-play-text="${escapeHtml(w.term)}"
                     title="${w.termAudioUrl ? "Nghe phát âm từ" : "Nghe bằng giọng fallback Windows (chưa có MP3)"}"
@@ -50,6 +61,8 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
         </div>
         <div class="vocab-example-box">
           <button class="play-btn ${w.exampleAudioUrl ? "" : "fallback-only"}"
+                  data-clip-word-id="${escapeHtml(w.id)}"
+                  data-clip-part="example"
                   data-play-url="${escapeHtml(w.exampleAudioUrl || "")}"
                   data-play-text="${escapeHtml(w.exampleEn)}"
                   title="${w.exampleAudioUrl ? "Nghe câu ví dụ" : "Nghe câu ví dụ bằng giọng fallback Windows"}"
@@ -90,14 +103,17 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
     </section>
   ` : "";
 
+  const curRate = settings.playbackRate || 1.0;
+
   container.innerHTML = `
     <div class="workspace-inner">
       <div class="study-toolbar">
         <div class="study-toolbar-group">
           <span style="font-size:13px;font-weight:700;color:var(--text-muted);">Tốc độ nghe:</span>
           <div class="segmented" role="group" aria-label="Tốc độ phát âm">
-            <button data-rate="1" class="${settings.playbackRate >= 0.9 ? "active" : ""}">1.0x Chuẩn</button>
-            <button data-rate="0.75" class="${settings.playbackRate < 0.9 ? "active" : ""}">0.75x Chậm (Soi IPA)</button>
+            <button data-rate="1" class="${curRate > 0.87 ? "active" : ""}">1.0x Chuẩn</button>
+            <button data-rate="0.75" class="${curRate > 0.62 && curRate <= 0.87 ? "active" : ""}">0.75x Chậm</button>
+            <button data-rate="0.5" class="${curRate <= 0.62 ? "active" : ""}">0.5x Rất chậm</button>
           </div>
           <button id="btn-shadowing" class="btn btn-outline btn-sm" ${stage.words.length === 0 ? "disabled" : ""}>
             ${icon("play", "icon-sm")} Nghe liên tiếp (Shadowing)
@@ -130,6 +146,7 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
     if (shadowing.running) {
       shadowing.stop();
       activeShadowWordId = null;
+      activeShadowClip = null;
       updateShadowUI();
       return;
     }
@@ -140,8 +157,13 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
         activeShadowWordId = id;
         updateShadowUI();
       },
+      onClipStart: (wordId, part) => {
+        activeShadowClip = wordId ? { wordId, part } : null;
+        updateShadowUI();
+      },
       onFinish: () => {
         activeShadowWordId = null;
+        activeShadowClip = null;
         updateShadowUI();
       }
     });
@@ -149,17 +171,18 @@ export function renderStudyView(container, stage, settings, { onRateChange, onGo
   });
 
   container.querySelectorAll("[data-play-text]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      shadowing.stop();
-      activeShadowWordId = null;
-      updateShadowUI();
-      btn.classList.add("playing");
-      await playAudio({
+    btn.addEventListener("click", () => {
+      if (shadowing.running) {
+        shadowing.stop();
+        activeShadowWordId = null;
+        activeShadowClip = null;
+        updateShadowUI();
+      }
+      toggleButtonAudio(btn, {
         url: btn.dataset.playUrl || null,
         text: btn.dataset.playText,
         rate: settings.playbackRate
       });
-      btn.classList.remove("playing");
     });
   });
 }

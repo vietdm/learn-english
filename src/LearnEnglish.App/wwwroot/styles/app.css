@@ -580,6 +580,13 @@ button:disabled {
 .play-btn.playing {
   background: var(--accent);
   color: var(--on-accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  animation: pulse-play 1.1s ease-in-out infinite;
+}
+
+@keyframes pulse-play {
+  0%, 100% { box-shadow: 0 0 0 3px var(--accent-soft); }
+  50% { box-shadow: 0 0 0 6px var(--accent-soft); }
 }
 
 .play-btn.fallback-only {

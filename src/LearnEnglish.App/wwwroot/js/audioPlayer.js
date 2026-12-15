@@ -1,9 +1,28 @@
+import { icon } from "./icons.js";
+
 let activeAudio = null;
-let activeReject = null;
+let activeUtterance = null;
+let activeFinish = null;
+let activeButtonEl = null;
+
+function clearActiveButton() {
+  if (!activeButtonEl) return;
+  const btn = activeButtonEl;
+  activeButtonEl = null;
+  btn.classList.remove("playing");
+  if (btn.dataset.idleHtml) {
+    btn.innerHTML = btn.dataset.idleHtml;
+  }
+  if (btn.dataset.idleLabel) {
+    btn.setAttribute("aria-label", btn.dataset.idleLabel);
+  }
+}
 
 export function stopAudio() {
   if (activeAudio) {
     try {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
       activeAudio.pause();
       activeAudio.currentTime = 0;
     } catch {}
@@ -12,9 +31,11 @@ export function stopAudio() {
   if (window.speechSynthesis) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
-  if (activeReject) {
-    const fn = activeReject;
-    activeReject = null;
+  activeUtterance = null;
+  clearActiveButton();
+  if (activeFinish) {
+    const fn = activeFinish;
+    activeFinish = null;
     fn();
   }
 }
@@ -26,10 +47,12 @@ export function playAudio({ url, text, rate = 1.0 }) {
     const finish = () => {
       if (settled) return;
       settled = true;
-      activeReject = null;
+      activeFinish = null;
+      activeUtterance = null;
+      clearActiveButton();
       resolve();
     };
-    activeReject = finish;
+    activeFinish = finish;
 
     if (url) {
       const audio = new Audio(url);
@@ -54,6 +77,38 @@ export function playAudio({ url, text, rate = 1.0 }) {
   });
 }
 
+export function toggleButtonAudio(btn, { url, text, rate = 1.0 }) {
+  if (!btn) {
+    return playAudio({ url, text, rate });
+  }
+  // Clicking the currently playing button stops it
+  if (activeButtonEl === btn) {
+    stopAudio();
+    return Promise.resolve();
+  }
+
+  if (!btn.dataset.idleHtml) {
+    btn.dataset.idleHtml = btn.innerHTML;
+  }
+  if (!btn.dataset.idleLabel) {
+    btn.dataset.idleLabel = btn.getAttribute("aria-label") || "";
+  }
+
+  stopAudio();
+  activeButtonEl = btn;
+  btn.classList.add("playing");
+  btn.innerHTML = icon("pause", "icon-sm");
+  btn.setAttribute("aria-label", "Dừng phát âm thanh");
+
+  const promise = playAudio({ url, text, rate });
+  // playAudio calls stopAudio first, so re-attach active button visuals right after
+  activeButtonEl = btn;
+  btn.classList.add("playing");
+  btn.innerHTML = icon("pause", "icon-sm");
+  btn.setAttribute("aria-label", "Dừng phát âm thanh");
+  return promise;
+}
+
 function speakFallback(text, rate, onDone) {
   if (!text || !window.speechSynthesis) {
     onDone();
@@ -62,6 +117,7 @@ function speakFallback(text, rate, onDone) {
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
+    activeUtterance = utter;
     utter.lang = "en-US";
     utter.rate = rate;
     const voices = window.speechSynthesis.getVoices();
@@ -88,7 +144,7 @@ export class ShadowingPlayer {
     stopAudio();
   }
 
-  async start(words, { rate = 1.0, pauseMs = 1500, onWordStart, onFinish }) {
+  async start(words, { rate = 1.0, pauseMs = 1500, onWordStart, onClipStart, onFinish }) {
     this.stop();
     this.running = true;
     const token = ++this.abortToken;
@@ -97,13 +153,17 @@ export class ShadowingPlayer {
       if (!this.running || token !== this.abortToken) break;
       onWordStart?.(w.id);
 
+      onClipStart?.(w.id, "term");
       await playAudio({ url: w.termAudioUrl, text: w.term, rate });
+      onClipStart?.(null, null);
       if (!this.running || token !== this.abortToken) break;
       await sleep(Math.max(500, Math.round(pauseMs * 0.7)));
 
       if (w.exampleEn) {
         if (!this.running || token !== this.abortToken) break;
+        onClipStart?.(w.id, "example");
         await playAudio({ url: w.exampleAudioUrl, text: w.exampleEn, rate });
+        onClipStart?.(null, null);
         if (!this.running || token !== this.abortToken) break;
         await sleep(pauseMs);
       }
@@ -111,6 +171,7 @@ export class ShadowingPlayer {
 
     if (token === this.abortToken) {
       this.running = false;
+      onClipStart?.(null, null);
       onFinish?.();
     }
   }

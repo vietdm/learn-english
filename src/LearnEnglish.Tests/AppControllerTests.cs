@@ -230,6 +230,18 @@ public class AppControllerTests : IDisposable
         Assert.Equal(3, boot.RootElement.GetProperty("data").GetProperty("unlockedStageNumber").GetInt32());
     }
 
+    [Theory]
+    [InlineData(0.5, 0.5)]
+    [InlineData(0.75, 0.75)]
+    [InlineData(1.0, 1.0)]
+    public async Task SettingsUpdate_SupportsThreePlaybackRates(double requested, double expected)
+    {
+        var ctrl = new AppController(new ProjectPathGuard(_tempRoot), new FakeTts(false));
+        using var res = await CallAsync(ctrl, "settings:update", new { playbackRate = requested });
+        Assert.True(res.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(expected, res.RootElement.GetProperty("data").GetProperty("settings").GetProperty("playbackRate").GetDouble());
+    }
+
     private sealed class FakeTts(bool failAlways) : IEdgeTtsSynthesizer
     {
         public Task<byte[]> SynthesizeMp3Async(string text, string voiceId, CancellationToken ct)

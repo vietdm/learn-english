@@ -1,6 +1,6 @@
 import { icon } from "../icons.js";
 import { invoke } from "../bridge.js";
-import { playAudio } from "../audioPlayer.js";
+import { toggleButtonAudio } from "../audioPlayer.js";
 
 export async function renderStageManagerView(container, bootstrap, {
   selectedStageNumber,
@@ -152,7 +152,7 @@ export async function renderStageManagerView(container, bootstrap, {
 
   container.querySelectorAll("[data-play-text]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      playAudio({
+      toggleButtonAudio(btn, {
         url: btn.dataset.playUrl || null,
         text: btn.dataset.playText,
         rate: bootstrap.settings?.playbackRate || 1.0

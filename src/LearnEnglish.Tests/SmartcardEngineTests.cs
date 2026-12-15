@@ -185,4 +185,37 @@ public class SmartcardEngineTests
             SmartcardEngine.SubmitViToEn(progress, stage, "s01-wake-up", "wrong"));
         Assert.Empty(progress.WeakWords);
     }
+
+    [Fact]
+    public void MixedMode_ShufflesWordsAndAssignsBalancedDirections_AllowsCompletionAcrossBothDirections()
+    {
+        var words = Enumerable.Range(1, 6)
+            .Select(i => new VocabEntry($"s01-w{i}", i, $"word{i}", $"/w{i}/", $"nghĩa {i}", $"Ex {i}.", $"VD {i}."))
+            .ToList();
+        var stage = new StageDocument(1, "Mixed Stage", "Đời sống", words, null, null);
+        var progress = new ProgressState();
+
+        var session = SmartcardEngine.StartOrResume(progress, stage, SmartcardEngine.Mixed, shuffle: true, rng: new Random(7));
+        Assert.Equal(SmartcardEngine.Mixed, session.Direction);
+        Assert.Equal(6, session.CardDirections.Count);
+        Assert.Equal(3, session.CardDirections.Values.Count(d => d == SmartcardEngine.ViToEn));
+        Assert.Equal(3, session.CardDirections.Values.Count(d => d == SmartcardEngine.EnToVi));
+
+        // Answer all 6 cards according to each card's assigned mixed direction
+        foreach (var wordId in session.QueueWordIds.ToList())
+        {
+            var cardDir = session.CardDirections[wordId];
+            var word = stage.Words.First(w => w.Id == wordId);
+            if (cardDir == SmartcardEngine.ViToEn)
+            {
+                SmartcardEngine.SubmitViToEn(progress, stage, wordId, word.Term, SmartcardEngine.Mixed);
+            }
+            else
+            {
+                SmartcardEngine.ConfirmEnToVi(progress, stage, wordId, remembered: true, sessionDirection: SmartcardEngine.Mixed);
+            }
+        }
+
+        Assert.True(SmartcardEngine.CanCompleteStage(progress, stage));
+    }
 }

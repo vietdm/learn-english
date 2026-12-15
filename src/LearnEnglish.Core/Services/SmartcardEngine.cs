@@ -33,12 +33,33 @@ public static partial class SmartcardEngine
 {
     public const string ViToEn = "vi-to-en";
     public const string EnToVi = "en-to-vi";
+    public const string Mixed = "mixed";
 
     public static string SessionKey(int stageNumber, string direction) => $"{stageNumber}:{NormalizeDirection(direction)}";
     public static string WeakSessionKey(string direction) => $"weak:{NormalizeDirection(direction)}";
 
-    public static string NormalizeDirection(string? direction) =>
-        string.Equals(direction, EnToVi, StringComparison.OrdinalIgnoreCase) ? EnToVi : ViToEn;
+    public static string NormalizeDirection(string? direction)
+    {
+        if (string.Equals(direction, EnToVi, StringComparison.OrdinalIgnoreCase)) return EnToVi;
+        if (string.Equals(direction, ViToEn, StringComparison.OrdinalIgnoreCase)) return ViToEn;
+        return Mixed;
+    }
+
+    public static Dictionary<string, string> AssignBalancedCardDirections(IReadOnlyList<string> wordIds, Random rng)
+    {
+        var dirs = new List<string>(wordIds.Count);
+        for (int i = 0; i < wordIds.Count; i++)
+        {
+            dirs.Add(i % 2 == 0 ? ViToEn : EnToVi);
+        }
+        ShuffleInPlace(dirs, rng);
+        var map = new Dictionary<string, string>(wordIds.Count, StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < wordIds.Count; i++)
+        {
+            map[wordIds[i]] = dirs[i];
+        }
+        return map;
+    }
 
     public static string NormalizeEnglishAnswer(string? input)
     {
@@ -104,10 +125,15 @@ public static partial class SmartcardEngine
         }
 
         var ids = stage.Words.Select(w => w.Id).ToList();
-        if (shuffle)
+        var random = rng ?? Random.Shared;
+        if (shuffle || dir == Mixed)
         {
-            ShuffleInPlace(ids, rng ?? Random.Shared);
+            ShuffleInPlace(ids, random);
         }
+
+        var cardDirs = dir == Mixed
+            ? AssignBalancedCardDirections(ids, random)
+            : ids.ToDictionary(id => id, _ => dir, StringComparer.OrdinalIgnoreCase);
 
         var fresh = new SmartcardSessionState
         {
@@ -116,6 +142,7 @@ public static partial class SmartcardEngine
             QueueWordIds = ids,
             CleanMasteredWordIds = [],
             DirtyWordIds = [],
+            CardDirections = cardDirs,
             CurrentTurnHintStep = 0
         };
         progress.SmartcardSessions[key] = fresh;
@@ -154,12 +181,19 @@ public static partial class SmartcardEngine
             ?? throw new KeyNotFoundException($"Word not found in stage {stage.StageNumber}: {wordId}");
 
         EnsureWordInQueue(session, word.Id);
-        return ApplyHint(progress, session, word, stage.StageNumber, dir);
+        var cardDir = ResolveCardDirection(session, word.Id);
+        return ApplyHint(progress, session, word, stage.StageNumber, cardDir);
     }
 
-    public static SubmitAnswerResult SubmitViToEn(ProgressState progress, StageDocument stage, string wordId, string userInput)
+    public static SubmitAnswerResult SubmitViToEn(
+        ProgressState progress,
+        StageDocument stage,
+        string wordId,
+        string userInput,
+        string sessionDirection = ViToEn)
     {
-        var session = StartOrResume(progress, stage, ViToEn, shuffle: false, resetTurnHint: false);
+        var dir = NormalizeDirection(sessionDirection);
+        var session = StartOrResume(progress, stage, dir, shuffle: false, resetTurnHint: false);
         var word = stage.Words.FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase))
             ?? throw new KeyNotFoundException($"Word not found in stage {stage.StageNumber}: {wordId}");
 
@@ -197,9 +231,16 @@ public static partial class SmartcardEngine
         return new SubmitAnswerResult(isCorrect, wasHinted, cleanPass, canComplete, graduated, isCorrect ? 1.0 : 0.0, word.Term, session);
     }
 
-    public static SubmitAnswerResult ConfirmEnToVi(ProgressState progress, StageDocument stage, string wordId, bool remembered, string? typedVietnamese = null)
+    public static SubmitAnswerResult ConfirmEnToVi(
+        ProgressState progress,
+        StageDocument stage,
+        string wordId,
+        bool remembered,
+        string? typedVietnamese = null,
+        string sessionDirection = EnToVi)
     {
-        var session = StartOrResume(progress, stage, EnToVi, shuffle: false, resetTurnHint: false);
+        var dir = NormalizeDirection(sessionDirection);
+        var session = StartOrResume(progress, stage, dir, shuffle: false, resetTurnHint: false);
         var word = stage.Words.FirstOrDefault(w => w.Id.Equals(wordId, StringComparison.OrdinalIgnoreCase))
             ?? throw new KeyNotFoundException($"Word not found in stage {stage.StageNumber}: {wordId}");
 
@@ -242,7 +283,7 @@ public static partial class SmartcardEngine
         if (stage.Words.Count == 0) return false;
         var validIds = stage.Words.Select(w => w.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var dir in new[] { ViToEn, EnToVi })
+        foreach (var dir in new[] { Mixed, ViToEn, EnToVi })
         {
             var key = SessionKey(stage.StageNumber, dir);
             if (progress.SmartcardSessions.TryGetValue(key, out var s))
@@ -304,10 +345,15 @@ public static partial class SmartcardEngine
             .Select(kv => kv.Key)
             .ToList();
 
-        if (shuffle)
+        var random = rng ?? Random.Shared;
+        if (shuffle || dir == Mixed)
         {
-            ShuffleInPlace(validWeakIds, rng ?? Random.Shared);
+            ShuffleInPlace(validWeakIds, random);
         }
+
+        var cardDirs = dir == Mixed
+            ? AssignBalancedCardDirections(validWeakIds, random)
+            : validWeakIds.ToDictionary(id => id, _ => dir, StringComparer.OrdinalIgnoreCase);
 
         var session = new SmartcardSessionState
         {
@@ -316,6 +362,7 @@ public static partial class SmartcardEngine
             QueueWordIds = validWeakIds,
             CleanMasteredWordIds = [],
             DirtyWordIds = [],
+            CardDirections = cardDirs,
             CurrentTurnHintStep = 0
         };
         progress.SmartcardSessions[key] = session;
@@ -337,15 +384,22 @@ public static partial class SmartcardEngine
             throw new KeyNotFoundException($"Weak word not found: {wordId}");
         }
 
-        return ApplyHint(progress, session, found.Word, found.StageNumber, dir);
+        var cardDir = ResolveCardDirection(session, found.Word.Id);
+        return ApplyHint(progress, session, found.Word, found.StageNumber, cardDir);
     }
 
-    public static SubmitAnswerResult SubmitWeakWordViToEn(ProgressState progress, IReadOnlyList<StageDocument> allStages, string wordId, string userInput)
+    public static SubmitAnswerResult SubmitWeakWordViToEn(
+        ProgressState progress,
+        IReadOnlyList<StageDocument> allStages,
+        string wordId,
+        string userInput,
+        string sessionDirection = ViToEn)
     {
-        var key = WeakSessionKey(ViToEn);
+        var dir = NormalizeDirection(sessionDirection);
+        var key = WeakSessionKey(dir);
         if (!progress.SmartcardSessions.TryGetValue(key, out var session))
         {
-            session = StartWeakWordsSession(progress, allStages, ViToEn, shuffle: false);
+            session = StartWeakWordsSession(progress, allStages, dir, shuffle: false);
         }
 
         var lookup = BuildWordLookup(allStages);
@@ -358,12 +412,19 @@ public static partial class SmartcardEngine
         return FinalizeWeakWordTurn(progress, session, found.StageNumber, found.Word, isCorrect, isCorrect ? 1.0 : 0.0, found.Word.Term);
     }
 
-    public static SubmitAnswerResult ConfirmWeakWordEnToVi(ProgressState progress, IReadOnlyList<StageDocument> allStages, string wordId, bool remembered, string? typedVietnamese = null)
+    public static SubmitAnswerResult ConfirmWeakWordEnToVi(
+        ProgressState progress,
+        IReadOnlyList<StageDocument> allStages,
+        string wordId,
+        bool remembered,
+        string? typedVietnamese = null,
+        string sessionDirection = EnToVi)
     {
-        var key = WeakSessionKey(EnToVi);
+        var dir = NormalizeDirection(sessionDirection);
+        var key = WeakSessionKey(dir);
         if (!progress.SmartcardSessions.TryGetValue(key, out var session))
         {
-            session = StartWeakWordsSession(progress, allStages, EnToVi, shuffle: false);
+            session = StartWeakWordsSession(progress, allStages, dir, shuffle: false);
         }
 
         var lookup = BuildWordLookup(allStages);
@@ -374,6 +435,15 @@ public static partial class SmartcardEngine
 
         var score = ComputeVietnameseKeywordScore(typedVietnamese, found.Word.MeaningVi);
         return FinalizeWeakWordTurn(progress, session, found.StageNumber, found.Word, remembered, score, found.Word.MeaningVi);
+    }
+
+    private static string ResolveCardDirection(SmartcardSessionState session, string wordId)
+    {
+        if (session.Direction == Mixed && session.CardDirections.TryGetValue(wordId, out var mapped))
+        {
+            return mapped == EnToVi ? EnToVi : ViToEn;
+        }
+        return session.Direction == EnToVi ? EnToVi : ViToEn;
     }
 
     private static HintResult ApplyHint(ProgressState progress, SmartcardSessionState session, VocabEntry word, int stageNumber, string dir)
@@ -473,15 +543,12 @@ public static partial class SmartcardEngine
         }
         else
         {
-            // Re-queue toward back (at least 2 cards later when queue has >= 2 remaining)
-            if (session.QueueWordIds.Count >= 2)
+            // Re-queue toward back; in mixed mode re-roll direction for retry variety
+            if (session.Direction == Mixed)
             {
-                session.QueueWordIds.Add(wordId);
+                session.CardDirections[wordId] = Random.Shared.Next(2) == 0 ? ViToEn : EnToVi;
             }
-            else
-            {
-                session.QueueWordIds.Add(wordId);
-            }
+            session.QueueWordIds.Add(wordId);
         }
     }
 

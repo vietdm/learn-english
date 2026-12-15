@@ -174,7 +174,7 @@ public sealed class AppController : IDisposable
     private object HandleSmartcardStart(JsonElement payload)
     {
         var stageNumber = GetInt(payload, "stageNumber");
-        var direction = GetString(payload, "direction") ?? SmartcardEngine.ViToEn;
+        var direction = GetString(payload, "direction") ?? SmartcardEngine.Mixed;
         var shuffle = GetBool(payload, "shuffle", true);
         var forceRestart = GetBool(payload, "forceRestart", false);
 
@@ -250,7 +250,7 @@ public sealed class AppController : IDisposable
     private object HandleSmartcardHint(JsonElement payload)
     {
         var stageNumber = GetInt(payload, "stageNumber");
-        var direction = GetString(payload, "direction") ?? SmartcardEngine.ViToEn;
+        var direction = GetString(payload, "direction") ?? SmartcardEngine.Mixed;
         var wordId = GetRequiredString(payload, "wordId");
 
         var allStages = _stages.LoadAll();
@@ -268,13 +268,14 @@ public sealed class AppController : IDisposable
         var stageNumber = GetInt(payload, "stageNumber");
         var wordId = GetRequiredString(payload, "wordId");
         var answer = GetString(payload, "answer") ?? string.Empty;
+        var sessionDirection = GetString(payload, "sessionDirection") ?? SmartcardEngine.ViToEn;
 
         var allStages = _stages.LoadAll();
         var progress = _progressStore.Load(allStages);
         var stage = allStages.FirstOrDefault(s => s.StageNumber == stageNumber)
             ?? throw new KeyNotFoundException($"Không tìm thấy giai đoạn {stageNumber}.");
 
-        var result = SmartcardEngine.SubmitViToEn(progress, stage, wordId, answer);
+        var result = SmartcardEngine.SubmitViToEn(progress, stage, wordId, answer, sessionDirection);
         _progressStore.Save(progress);
         return result;
     }
@@ -285,13 +286,14 @@ public sealed class AppController : IDisposable
         var wordId = GetRequiredString(payload, "wordId");
         var remembered = GetBool(payload, "remembered", false);
         var typedVietnamese = GetString(payload, "typedVietnamese");
+        var sessionDirection = GetString(payload, "sessionDirection") ?? SmartcardEngine.EnToVi;
 
         var allStages = _stages.LoadAll();
         var progress = _progressStore.Load(allStages);
         var stage = allStages.FirstOrDefault(s => s.StageNumber == stageNumber)
             ?? throw new KeyNotFoundException($"Không tìm thấy giai đoạn {stageNumber}.");
 
-        var result = SmartcardEngine.ConfirmEnToVi(progress, stage, wordId, remembered, typedVietnamese);
+        var result = SmartcardEngine.ConfirmEnToVi(progress, stage, wordId, remembered, typedVietnamese, sessionDirection);
         _progressStore.Save(progress);
         return result;
     }
@@ -361,7 +363,7 @@ public sealed class AppController : IDisposable
 
     private object HandleWeakWordsStart(JsonElement payload)
     {
-        var direction = GetString(payload, "direction") ?? SmartcardEngine.ViToEn;
+        var direction = GetString(payload, "direction") ?? SmartcardEngine.Mixed;
         var shuffle = GetBool(payload, "shuffle", true);
         var allStages = _stages.LoadAll();
         var progress = _progressStore.Load(allStages);
@@ -399,7 +401,7 @@ public sealed class AppController : IDisposable
 
     private object HandleWeakWordsHint(JsonElement payload)
     {
-        var direction = GetString(payload, "direction") ?? SmartcardEngine.ViToEn;
+        var direction = GetString(payload, "direction") ?? SmartcardEngine.Mixed;
         var wordId = GetRequiredString(payload, "wordId");
         var allStages = _stages.LoadAll();
         var progress = _progressStore.Load(allStages);
@@ -412,9 +414,10 @@ public sealed class AppController : IDisposable
     {
         var wordId = GetRequiredString(payload, "wordId");
         var answer = GetString(payload, "answer") ?? string.Empty;
+        var sessionDirection = GetString(payload, "sessionDirection") ?? SmartcardEngine.ViToEn;
         var allStages = _stages.LoadAll();
         var progress = _progressStore.Load(allStages);
-        var res = SmartcardEngine.SubmitWeakWordViToEn(progress, allStages, wordId, answer);
+        var res = SmartcardEngine.SubmitWeakWordViToEn(progress, allStages, wordId, answer, sessionDirection);
         _progressStore.Save(progress);
         return res;
     }
@@ -424,9 +427,10 @@ public sealed class AppController : IDisposable
         var wordId = GetRequiredString(payload, "wordId");
         var remembered = GetBool(payload, "remembered", false);
         var typedVietnamese = GetString(payload, "typedVietnamese");
+        var sessionDirection = GetString(payload, "sessionDirection") ?? SmartcardEngine.EnToVi;
         var allStages = _stages.LoadAll();
         var progress = _progressStore.Load(allStages);
-        var res = SmartcardEngine.ConfirmWeakWordEnToVi(progress, allStages, wordId, remembered, typedVietnamese);
+        var res = SmartcardEngine.ConfirmWeakWordEnToVi(progress, allStages, wordId, remembered, typedVietnamese, sessionDirection);
         _progressStore.Save(progress);
         return res;
     }
@@ -637,7 +641,7 @@ public sealed class AppController : IDisposable
         if (theme is not ("light" or "dark")) theme = "light";
 
         var rate = GetDouble(payload, "playbackRate", s.PlaybackRate);
-        rate = rate <= 0.85 ? 0.75 : 1.0;
+        rate = rate <= 0.62 ? 0.5 : (rate <= 0.87 ? 0.75 : 1.0);
 
         var voice = GetString(payload, "voice") ?? s.Voice;
         voice = AudioHash.ValidateVoiceId(voice);

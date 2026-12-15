@@ -13,17 +13,18 @@ public sealed record UserSettings(
     double PlaybackRate = 1.0,
     string Voice = "en-US-AndrewNeural",
     int AutoplayPauseMs = 1500,
-    string SmartcardDirection = "vi-to-en",
+    string SmartcardDirection = "mixed",
     bool ShuffleSmartcard = true,
     bool AutoPlayOnAnswer = true);
 
 public sealed class SmartcardSessionState
 {
     public int StageNumber { get; set; }
-    public string Direction { get; set; } = "vi-to-en";
+    public string Direction { get; set; } = "mixed";
     public List<string> QueueWordIds { get; set; } = [];
     public List<string> CleanMasteredWordIds { get; set; } = [];
     public List<string> DirtyWordIds { get; set; } = [];
+    public Dictionary<string, string> CardDirections { get; set; } = [];
     public int CurrentTurnHintStep { get; set; }
 }
 
