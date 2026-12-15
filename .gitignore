@@ -1,0 +1,15 @@
+# Build outputs
+src/**/bin/
+src/**/obj/
+app/
+.vs/
+*.user
+
+# Runtime & user-local data inside project folder
+data/webview2/
+data/progress.json
+data/progress.corrupt.*.json
+data/audio/
+
+# Superpowers execution scratch
+.superpowers/
